@@ -1,0 +1,832 @@
+{
+  "data_dir": "<fixture-root>/data",
+  "source": "a451614f97ba41b2be3e94bb6ab08a82",
+  "target": "48b8212d10cc461eb39c5e2ae38cca56",
+  "adapters": {
+    "direct_sft": "7c4c8a00529e422b845b874e7363dd03",
+    "cross_lora": "c56c703f585a4b288da323d5110b2c88",
+    "trans_lora": "38a1190db49445c7b73d9c61f8c64109"
+  },
+  "discriminator_validation": {
+    "decisions": [
+      {
+        "expected": 1,
+        "probability": 0.9554402041612245
+      },
+      {
+        "expected": 0,
+        "probability": 0.07165854773173137
+      }
+    ],
+    "training_real": 5,
+    "training_synthetic": 19,
+    "validation_accuracy": 1.0,
+    "validation_count": 2
+  },
+  "filter_threshold": 1e-05,
+  "synthetic_counts": {
+    "generated": 24,
+    "accepted": 2,
+    "labelled": 2,
+    "truncated_teacher": 2
+  },
+  "transfer_artifacts": {
+    "derived_dataset_id": "81914d51452476dbaa37f96e5d348e78a1d898393dbef13ef12aba418a3998c2",
+    "stage_ids": [
+      "c151ca0b697d580935b2e9d457f50a6f09e17adc28a9d8b895a8fc61013fff71",
+      "faa659fa9109930c2150092b796ef91dbaf0556ec030d85d4276b6c3753edf7d",
+      "f63389342e4c3c1e895512710e807d5ec008095153466f935ced0a095ec42cbd"
+    ]
+  },
+  "plan": {
+    "conditions": [
+      {
+        "id": "6146800b6f322533c548",
+        "bases": "48b8212d10cc461eb39c5e2ae38cca56",
+        "engines": "transformers-local",
+        "harnesses": "direct",
+        "generation_presets": "default",
+        "workloads": "07f8f125b8c1487984b791bace361f45"
+      }
+    ],
+    "cells": [
+      {
+        "condition_id": "6146800b6f322533c548",
+        "base": "48b8212d10cc461eb39c5e2ae38cca56",
+        "adapter": null,
+        "eligible": true,
+        "reason": null,
+        "repetitions": 3,
+        "id": "5fbe7ac79f16a3a7dc12"
+      },
+      {
+        "condition_id": "6146800b6f322533c548",
+        "base": "48b8212d10cc461eb39c5e2ae38cca56",
+        "adapter": "7c4c8a00529e422b845b874e7363dd03",
+        "eligible": true,
+        "reason": null,
+        "repetitions": 3,
+        "training_overlap": {
+          "status": "no_exact_match",
+          "case_ids": []
+        },
+        "id": "b72786f02ad9e3b01a9c"
+      },
+      {
+        "condition_id": "6146800b6f322533c548",
+        "base": "48b8212d10cc461eb39c5e2ae38cca56",
+        "adapter": "c56c703f585a4b288da323d5110b2c88",
+        "eligible": true,
+        "reason": null,
+        "repetitions": 3,
+        "training_overlap": {
+          "status": "unknown",
+          "case_ids": []
+        },
+        "id": "10012d43e4d9c4b62ed7"
+      },
+      {
+        "condition_id": "6146800b6f322533c548",
+        "base": "48b8212d10cc461eb39c5e2ae38cca56",
+        "adapter": "38a1190db49445c7b73d9c61f8c64109",
+        "eligible": true,
+        "reason": null,
+        "repetitions": 3,
+        "training_overlap": {
+          "status": "unknown",
+          "case_ids": []
+        },
+        "id": "0cb4572eba45a1b0baed"
+      }
+    ],
+    "counts": {
+      "conditions": 1,
+      "cells": 4,
+      "eligible_cells": 4,
+      "excluded_cells": 0,
+      "controls": 1,
+      "trials": 12,
+      "matched_pairs": 9,
+      "measured_case_executions": 12
+    },
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "manifest_hash": "e8109fa24b29a4235077fd578514fc4f7aba4de107eecfacaa20293c261958e3",
+    "resolved": {
+      "adapters": [
+        {
+          "id": "7c4c8a00529e422b845b874e7363dd03",
+          "target_base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "compatible": true,
+          "overlap_by_workload": {
+            "07f8f125b8c1487984b791bace361f45": {
+              "status": "no_exact_match",
+              "case_ids": []
+            }
+          },
+          "training_datasets": [
+            "a00d2d53da5a471d9945898446838759"
+          ],
+          "isolation_failed": false,
+          "isolation_failed_engines": [],
+          "supported_engines": [
+            "transformers-local"
+          ],
+          "digest": "8c7362633424a85a864977438f21de02c6952305192de28ac385b26d40c9e252",
+          "reason": "No successful activation probe for this adapter and target"
+        },
+        {
+          "id": "c56c703f585a4b288da323d5110b2c88",
+          "target_base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "compatible": true,
+          "overlap_by_workload": {},
+          "training_datasets": [],
+          "isolation_failed": false,
+          "isolation_failed_engines": [],
+          "supported_engines": [
+            "transformers-local"
+          ],
+          "digest": "72aad3fe27fbd8b94617b07ea366701c63b87367488b5d0b18ecc115beef5f2d",
+          "reason": "No successful activation probe for this adapter and target"
+        },
+        {
+          "id": "38a1190db49445c7b73d9c61f8c64109",
+          "target_base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "compatible": true,
+          "overlap_by_workload": {},
+          "training_datasets": [],
+          "isolation_failed": false,
+          "isolation_failed_engines": [],
+          "supported_engines": [
+            "transformers-local"
+          ],
+          "digest": "2378cf7c0ea92276f1a7c25614dec447535ca9f18076d88d3b27721e9d220079",
+          "reason": "No successful activation probe for this adapter and target"
+        }
+      ],
+      "bases": [
+        {
+          "id": "48b8212d10cc461eb39c5e2ae38cca56",
+          "digest": "374deb4b18f92e05ecbe43aad5eefb8e52646a29f773e459f712a6b69d9c2209",
+          "supported_engines": [
+            "transformers-local",
+            "torch-gpt2-local"
+          ]
+        }
+      ],
+      "engines": [
+        {
+          "id": "transformers-local"
+        }
+      ],
+      "repetitions": 3,
+      "workloads": [
+        {
+          "id": "07f8f125b8c1487984b791bace361f45",
+          "case_count": 1,
+          "mode": "custom_prompt",
+          "digest": "c7a01f8c06e2e21f123f3a8c02860c1ae0c637c5bd816d84ab7c652b3556052b"
+        }
+      ],
+      "harnesses": [
+        {
+          "id": "direct"
+        }
+      ],
+      "generation_presets": [
+        {
+          "id": "default"
+        }
+      ],
+      "runtime": {
+        "worker": "local",
+        "arch": "arm64",
+        "platform": "macOS-27.3-arm64-arm-64bit",
+        "python": "3.12.13 (main, Mar 10 2026, 18:18:07) [Clang 21.1.4 ]",
+        "packages": {
+          "torch": "2.16.0",
+          "transformers": "4.57.6",
+          "peft": "0.18.1",
+          "safetensors": "0.8.0",
+          "tokenizers": "0.22.2"
+        },
+        "protocol": "isolated-process-v1",
+        "scorer": "exact-v1"
+      }
+    }
+  },
+  "experiment_id": "a664a82d956e4573b06592b242953273",
+  "comparison": {
+    "experiment_id": "a664a82d956e4573b06592b242953273",
+    "facts": [
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": "trans_lora",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "41cfad80cd0b08a5b94dd9036f23f72649084989480fbc5bab91c0b658dcc7f8",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "38a1190db49445c7b73d9c61f8c64109",
+        "repetition": 2,
+        "seed": 2,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "unknown"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": "trans_lora",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "44e4e56ec2d95e3cec5fd7598af826881ae27f39a524639b5704223a29552d9e",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "38a1190db49445c7b73d9c61f8c64109",
+        "repetition": 1,
+        "seed": 1,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "unknown"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": "trans_lora",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "0072c515dca613c04975ca698b88db5ad0f0d7a7381fbcd49dbac60152d50b5d",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "38a1190db49445c7b73d9c61f8c64109",
+        "repetition": 0,
+        "seed": 0,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "unknown"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": "cross_lora",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "abab96be5618166b720efa5e0e5f828d83203ddca9b719b9aab257de6bd1d03b",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "c56c703f585a4b288da323d5110b2c88",
+        "repetition": 2,
+        "seed": 2,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "unknown"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": "cross_lora",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "21eecf147c6796903faba41d8e51505cf123a3c51bde73f84a12fa4ff094eec4",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "c56c703f585a4b288da323d5110b2c88",
+        "repetition": 1,
+        "seed": 1,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "unknown"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": "cross_lora",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "0b87851c3376ea527459a88807e8be8ab94b87c672db08c9fc47141130d5723b",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "c56c703f585a4b288da323d5110b2c88",
+        "repetition": 0,
+        "seed": 0,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "unknown"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [
+          "a00d2d53da5a471d9945898446838759"
+        ],
+        "production_method": "direct_sft",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "33046bcde8f6def0a27dd1dd4b30dfe8afe4cfab3b9947867d0c3b48b8304967",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "7c4c8a00529e422b845b874e7363dd03",
+        "repetition": 2,
+        "seed": 2,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "no_exact_match"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [
+          "a00d2d53da5a471d9945898446838759"
+        ],
+        "production_method": "direct_sft",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "f4eed4457e128f165d57621db41699c16c92d7e0e4b5516b8f9f9c6a61873eca",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "7c4c8a00529e422b845b874e7363dd03",
+        "repetition": 1,
+        "seed": 1,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "no_exact_match"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [
+          "a00d2d53da5a471d9945898446838759"
+        ],
+        "production_method": "direct_sft",
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "8b78141beb30c5f922b3a44103afe464e2a177bfa728ea38ab86c6ee2adcb83c",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": "7c4c8a00529e422b845b874e7363dd03",
+        "repetition": 0,
+        "seed": 0,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "no_exact_match"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": null,
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "46e6e4682950474fd347e2195862128637586db50068fda05414b5b56cacbaf9",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": null,
+        "repetition": 2,
+        "seed": 2,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "not_applicable"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": null,
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "b8590a2ab982af8e649c376a8106d201d107dd11514c9014080098b2da6abf66",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": null,
+        "repetition": 1,
+        "seed": 1,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "not_applicable"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      },
+      {
+        "isolation_failure": null,
+        "training_datasets": [],
+        "production_method": null,
+        "passed": 0,
+        "expected": 1,
+        "trial_id": "047593e3526e4d4aca3f7ce107f0298e2e495c60f7b97f6e55e76f63f414b1b3",
+        "condition_id": "6146800b6f322533c548",
+        "adapter": null,
+        "repetition": 0,
+        "seed": 0,
+        "value": 0.0,
+        "eligible": true,
+        "metric_revision": 1,
+        "direction": "higher",
+        "training_overlap": {
+          "case_ids": [],
+          "status": "not_applicable"
+        },
+        "seed_honored": false,
+        "coverage": "1/1"
+      }
+    ],
+    "comparison": {
+      "pairs": [
+        {
+          "isolation_failure": null,
+          "training_datasets": [],
+          "production_method": "trans_lora",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "41cfad80cd0b08a5b94dd9036f23f72649084989480fbc5bab91c0b658dcc7f8",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "38a1190db49445c7b73d9c61f8c64109",
+          "repetition": 2,
+          "seed": 2,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [],
+          "production_method": "trans_lora",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "44e4e56ec2d95e3cec5fd7598af826881ae27f39a524639b5704223a29552d9e",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "38a1190db49445c7b73d9c61f8c64109",
+          "repetition": 1,
+          "seed": 1,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [],
+          "production_method": "trans_lora",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "0072c515dca613c04975ca698b88db5ad0f0d7a7381fbcd49dbac60152d50b5d",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "38a1190db49445c7b73d9c61f8c64109",
+          "repetition": 0,
+          "seed": 0,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [],
+          "production_method": "cross_lora",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "abab96be5618166b720efa5e0e5f828d83203ddca9b719b9aab257de6bd1d03b",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "c56c703f585a4b288da323d5110b2c88",
+          "repetition": 2,
+          "seed": 2,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [],
+          "production_method": "cross_lora",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "21eecf147c6796903faba41d8e51505cf123a3c51bde73f84a12fa4ff094eec4",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "c56c703f585a4b288da323d5110b2c88",
+          "repetition": 1,
+          "seed": 1,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [],
+          "production_method": "cross_lora",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "0b87851c3376ea527459a88807e8be8ab94b87c672db08c9fc47141130d5723b",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "c56c703f585a4b288da323d5110b2c88",
+          "repetition": 0,
+          "seed": 0,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [
+            "a00d2d53da5a471d9945898446838759"
+          ],
+          "production_method": "direct_sft",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "33046bcde8f6def0a27dd1dd4b30dfe8afe4cfab3b9947867d0c3b48b8304967",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "7c4c8a00529e422b845b874e7363dd03",
+          "repetition": 2,
+          "seed": 2,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "no_exact_match"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [
+            "a00d2d53da5a471d9945898446838759"
+          ],
+          "production_method": "direct_sft",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "f4eed4457e128f165d57621db41699c16c92d7e0e4b5516b8f9f9c6a61873eca",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "7c4c8a00529e422b845b874e7363dd03",
+          "repetition": 1,
+          "seed": 1,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "no_exact_match"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        },
+        {
+          "isolation_failure": null,
+          "training_datasets": [
+            "a00d2d53da5a471d9945898446838759"
+          ],
+          "production_method": "direct_sft",
+          "passed": 0,
+          "expected": 1,
+          "trial_id": "8b78141beb30c5f922b3a44103afe464e2a177bfa728ea38ab86c6ee2adcb83c",
+          "condition_id": "6146800b6f322533c548",
+          "adapter": "7c4c8a00529e422b845b874e7363dd03",
+          "repetition": 0,
+          "seed": 0,
+          "value": 0.0,
+          "eligible": true,
+          "metric_revision": 1,
+          "direction": "higher",
+          "training_overlap": {
+            "case_ids": [],
+            "status": "no_exact_match"
+          },
+          "seed_honored": false,
+          "coverage": "1/1",
+          "control": 0.0,
+          "delta": 0.0,
+          "improvement": 0.0,
+          "relative_delta": null
+        }
+      ],
+      "excluded": [],
+      "count": 9,
+      "mean_delta": 0.0
+    },
+    "groups": [
+      {
+        "dimensions": {},
+        "passed": 0,
+        "expected": 12,
+        "trials": 12,
+        "task_success": 0.0
+      }
+    ],
+    "plan": {
+      "cells": [
+        {
+          "adapter": null,
+          "base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "condition_id": "6146800b6f322533c548",
+          "eligible": true,
+          "id": "5fbe7ac79f16a3a7dc12",
+          "reason": null,
+          "repetitions": 3
+        },
+        {
+          "adapter": "7c4c8a00529e422b845b874e7363dd03",
+          "base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "condition_id": "6146800b6f322533c548",
+          "eligible": true,
+          "id": "b72786f02ad9e3b01a9c",
+          "reason": null,
+          "repetitions": 3,
+          "training_overlap": {
+            "case_ids": [],
+            "status": "no_exact_match"
+          }
+        },
+        {
+          "adapter": "c56c703f585a4b288da323d5110b2c88",
+          "base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "condition_id": "6146800b6f322533c548",
+          "eligible": true,
+          "id": "10012d43e4d9c4b62ed7",
+          "reason": null,
+          "repetitions": 3,
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          }
+        },
+        {
+          "adapter": "38a1190db49445c7b73d9c61f8c64109",
+          "base": "48b8212d10cc461eb39c5e2ae38cca56",
+          "condition_id": "6146800b6f322533c548",
+          "eligible": true,
+          "id": "0cb4572eba45a1b0baed",
+          "reason": null,
+          "repetitions": 3,
+          "training_overlap": {
+            "case_ids": [],
+            "status": "unknown"
+          }
+        }
+      ],
+      "conditions": [
+        {
+          "bases": "48b8212d10cc461eb39c5e2ae38cca56",
+          "engines": "transformers-local",
+          "generation_presets": "default",
+          "harnesses": "direct",
+          "id": "6146800b6f322533c548",
+          "workloads": "07f8f125b8c1487984b791bace361f45"
+        }
+      ],
+      "counts": {
+        "cells": 4,
+        "conditions": 1,
+        "controls": 1,
+        "eligible_cells": 4,
+        "excluded_cells": 0,
+        "matched_pairs": 9,
+        "measured_case_executions": 12,
+        "trials": 12
+      },
+      "manifest_hash": "e8109fa24b29a4235077fd578514fc4f7aba4de107eecfacaa20293c261958e3",
+      "seeds": [
+        0,
+        1,
+        2
+      ]
+    }
+  },
+  "caveat": "Randomly initialised tiny fixtures, one held-out case, permissive discriminator threshold and explicitly accepted truncated teacher outputs. No task-quality conclusion."
+}

@@ -1,0 +1,49 @@
+{
+  "targets_after_removal": [
+    "4352f4b5b7e5417fb2b2845d7997da3f",
+    "48b8212d10cc461eb39c5e2ae38cca56"
+  ],
+  "preparation_jobs": 1,
+  "first_target": "<fixture-root>/evidence.json",
+  "second_target_asset": "4352f4b5b7e5417fb2b2845d7997da3f",
+  "kit_id": "429ada93d742452aaf6e4bd1969c982b",
+  "imported_kit_id": "fee968e875394f5681732416b1ed3ae7",
+  "import_validation": {
+    "count": 2,
+    "decisions": [
+      {
+        "expected": 1,
+        "probability": 0.9579186659552844
+      },
+      {
+        "expected": 0,
+        "probability": 0.4214216711996965
+      }
+    ],
+    "accuracy": 1.0
+  },
+  "dataset_record_deleted": true,
+  "dataset_replica_evicted": true,
+  "source_data_file_deleted": true,
+  "budget_shortfall": "Generation budget exhausted with shortfall 2; verified candidates retained at <fixture-root>/data/transfers/2a651818f77c407c91515f72b577e2e1/generated.json",
+  "resume_attempts": 2,
+  "resume_reused_identical_cached_stage": true,
+  "budget_job_status": "paused",
+  "benchmark_workloads_checked": 1,
+  "derived_dataset_id": "26599f21289d0a724e695b83c7e51bd09154c81c9567105e8ddb772676d6d1a8",
+  "derived_dataset_digest": "ea66c5567e70773e2175643bb1d7b2d8c1556961d4bfc860bf546ce6872a81bc",
+  "stage_ids": [
+    "e6fccb5df24650f838a6edc4e7c3787e4bce1c086392185c506815328afd8cba",
+    "2eea44522624a94b73a79b8685356ae3589bb63ff2cfbac27eaffb301646189e",
+    "878e32044a021efc5aef69940e705e9a9e769735adb0272650aeb93f3a9bf869"
+  ],
+  "second_target": {
+    "generated": 24,
+    "accepted": 2,
+    "labelled": 2,
+    "truncated_teacher": 2
+  },
+  "filter_threshold": 1e-05,
+  "allow_truncated_teacher": true,
+  "caveat": "Random tiny fixture with a permissive threshold and explicitly retained truncated teacher outputs. No quality claim."
+}

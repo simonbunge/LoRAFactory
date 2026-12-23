@@ -1,0 +1,293 @@
+"""Exclusive local compute and two isolated transfer slots. A process group owns each attempt and its children."""
+
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+import traceback
+
+from .store import PauseJob, Store, encode, handler, local, redact, unpack
+
+
+def claim(store, worker="local", capacity=None, allowed=None):
+    with store.db(True) as db:
+        active = [
+            r[0]
+            for r in db.execute(
+                "SELECT action FROM jobs WHERE worker=? AND status='running'", (worker,)
+            )
+        ]
+        transfers = active.count("hub_download")
+        if worker != "local" and active:
+            return
+        for row in db.execute(
+            "SELECT * FROM jobs WHERE worker=? AND status IN ('queued','blocked') ORDER BY created",
+            (worker,),
+        ).fetchall():
+            job = unpack(row)
+            if job["action"] == "hub_download":
+                if transfers >= 2:
+                    continue
+            elif len(active) > transfers:
+                continue
+            if allowed is not None and job["action"] not in allowed:
+                continue
+            reason = ""
+            for dep in job["dependencies"]:
+                status = db.execute(
+                    "SELECT status FROM jobs WHERE id=?", (dep,)
+                ).fetchone()[0]
+                if status != "succeeded":
+                    reason = f"Dependency {dep} is {status}"
+                    break
+            for key, n in (
+                job["payload"].get("resources", {}).items()
+                if isinstance(job["payload"].get("resources"), dict)
+                else []
+            ):
+                if (
+                    key in ("cpu", "ram", "disk", "gpu")
+                    and isinstance(n, (int, float))
+                    and n > (capacity or {}).get(key, 0)
+                ):
+                    reason = f"Insufficient {key} on {worker}"
+            if reason:
+                if job["message"] != reason:
+                    db.execute(
+                        "UPDATE jobs SET status='blocked',message=?,updated=? WHERE id=?",
+                        (reason, time.time(), job["id"]),
+                    )
+                    store.event(db, job["id"], reason)
+                continue
+            now = time.time()
+            db.execute(
+                "UPDATE jobs SET status='running',attempt=attempt+1,progress=0,message='Running',updated=?,lease=?,error=NULL,pid=NULL WHERE id=?",
+                (now, now + 60, job["id"]),
+            )
+            db.execute(
+                "INSERT INTO attempts VALUES(?,?,?,?,NULL,'running',NULL)",
+                (job["id"], job["attempt"] + 1, worker, now),
+            )
+            store.event(db, job["id"], f"Attempt {job['attempt'] + 1} on {worker}")
+            return unpack(
+                db.execute("SELECT * FROM jobs WHERE id=?", (job["id"],)).fetchone()
+            )
+
+
+def finish(store, job, status, result=None, error=None):
+    with store.db(True) as db:
+        now = time.time()
+        msg = redact(error or status)
+        params = (job["id"], job["attempt"], job["worker"])
+        if not db.execute(
+            "SELECT 1 FROM jobs WHERE id=? AND attempt=? AND worker=? AND status='running'",
+            params,
+        ).fetchone():
+            return False
+        db.execute(
+            "UPDATE attempts SET status=?,finished=?,error=? WHERE job_id=? AND attempt=?",
+            (status, now, msg if error else None, *params[:2]),
+        )
+        db.execute(
+            "UPDATE jobs SET status=?,result=?,message=?,error=?,progress=?,lease=NULL,pid=NULL,updated=? WHERE id=?",
+            (
+                "failed" if status == "lost" else status,
+                encode(result),
+                msg,
+                msg if error else None,
+                1 if status == "succeeded" else job["progress"],
+                now,
+                job["id"],
+            ),
+        )
+        from .experiments import update_batch
+
+        update_batch(db, job)
+        store.event(db, job["id"], msg)
+        return True
+
+
+def stop_group(pid):
+    if pid:
+        try:
+            os.killpg(pid, signal.SIGTERM)
+            time.sleep(0.15)
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def reconcile(store, startup=False):
+    with store.db() as db:
+        rows = db.execute(
+            "SELECT * FROM jobs WHERE status='running' AND (lease<? OR (worker='local' AND ?))",
+            (time.time(), startup),
+        ).fetchall()
+    for row in rows:
+        if row["worker"] == "local" and row["pid"]:
+            import psutil
+
+            try:
+                proc = psutil.Process(row["pid"])
+                if (
+                    row["id"] in proc.cmdline()
+                    and "lorafactory.runner" in proc.cmdline()
+                ):
+                    stop_group(row["pid"])
+            except psutil.Error:
+                pass
+        finish(
+            store,
+            unpack(row),
+            "lost",
+            error="Attempt interrupted. Review retained outputs and retry frozen inputs.",
+        )
+
+
+def control(store, id, action):
+    choices = {
+        "pause": (("queued", "blocked"), "paused"),
+        "resume": (("paused",), "queued"),
+        "retry": (("failed", "cancelled"), "queued"),
+        "cancel": (("running", "queued", "paused", "blocked"), "cancelled"),
+    }
+    if action not in choices:
+        raise ValueError("Expected pause, resume, retry or cancel")
+    allowed, status = choices[action]
+    with store.db(True) as db:
+        row = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
+        if not row or row["status"] not in allowed:
+            raise ValueError(f"Job must be in {allowed} for {action}")
+        if row["status"] == "running":
+            db.execute(
+                "UPDATE attempts SET status='cancelled',finished=? WHERE job_id=? AND attempt=?",
+                (time.time(), id, row["attempt"]),
+            )
+            if row["worker"] == "local":
+                stop_group(row["pid"])
+        db.execute(
+            "UPDATE jobs SET status=?,message=?,updated=?,lease=NULL,pid=NULL,error=NULL WHERE id=?",
+            (status, status, time.time(), id),
+        )
+        store.event(db, id, status)
+    return store.job(id)
+
+
+def child(store, id, attempt):
+    job = store.job(id)
+    store.lease = (id, attempt)
+    local.actor = job["actor"]
+    try:
+        if job["attempt"] != attempt or job["status"] != "running":
+            return
+        result = handler(job["action"]).execute(
+            store, job["action"], job["payload"], id
+        )
+        finish(store, job, "succeeded", result)
+    except PauseJob as exc:
+        finish(store, store.job(id), "paused", error=str(exc))
+    except Exception as exc:
+        traceback.print_exc()
+        finish(store, store.job(id), "failed", error=str(exc) or type(exc).__name__)
+
+
+def run_once(store, shutdown=None):
+    from .system import machine
+
+    job = claim(store, capacity=machine(store)["capacity"])
+    if not job:
+        return
+    uid = job["id"]
+    proc = None
+    try:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            in (
+                "PATH",
+                "HOME",
+                "TMPDIR",
+                "LANG",
+                "VIRTUAL_ENV",
+                "UV_CACHE_DIR",
+                "SSL_CERT_FILE",
+            )
+            or (
+                job["action"]
+                in (
+                    "hub_download",
+                    "publication_submit",
+                    "watch_scan",
+                    "benchmark_score_judge",
+                )
+                and k.startswith("LF_CREDENTIAL_")
+            )
+        }
+        env.update(
+            PYTHONUNBUFFERED="1",
+            TOKENIZERS_PARALLELISM="false",
+            HF_HOME=str(store.root / "hub"),
+            OMP_NUM_THREADS="1",
+            HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
+        )
+        with store.db(True) as db:
+            if (
+                db.execute("SELECT status FROM jobs WHERE id=?", (uid,)).fetchone()[0]
+                != "running"
+            ):
+                return
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "lorafactory.runner",
+                    str(store.root),
+                    uid,
+                    str(job["attempt"]),
+                ],
+                start_new_session=True,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                errors="replace",
+            )
+            db.execute("UPDATE jobs SET pid=? WHERE id=?", (proc.pid, uid))
+
+        def drain():
+            for line in proc.stdout:
+                with store.db(True) as db:
+                    store.event(db, uid, line.rstrip()[:4096])
+
+        log = threading.Thread(target=drain, daemon=True)
+        log.start()
+        while proc.poll() is None:
+            if shutdown and shutdown.is_set():
+                stop_group(proc.pid)
+                proc.wait()
+                break
+            with store.db(True) as db:
+                db.execute(
+                    "UPDATE jobs SET lease=? WHERE id=? AND status='running' AND attempt=?",
+                    (time.time() + 60, uid, job["attempt"]),
+                )
+            time.sleep(0.15)
+        log.join(timeout=2)
+        finish(
+            store,
+            store.job(uid) | {"attempt": job["attempt"]},
+            "lost",
+            error=f"Process exited {proc.returncode} before completion",
+        )
+    except Exception as exc:
+        if proc and proc.poll() is None:
+            stop_group(proc.pid)
+        finish(store, job, "failed", error=str(exc))
+    return store.job(uid)
+
+
+if __name__ == "__main__":
+    child(Store(sys.argv[1]), sys.argv[2], int(sys.argv[3]))

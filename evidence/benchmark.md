@@ -1,0 +1,13 @@
+# Benchmark verification
+
+The checks below ran on 23 December 2026 on a macOS ARM64 host with Python 3.12. The isolated test data were locally generated and no model downloads or external services were used. The host sandbox blocks PyTorch and loopback binding, so the real process checks ran with sandbox escalation.
+
+- `.venv/bin/python -m pytest tests/test_benchmark.py tests/test_catalog.py -q` passed 27 tests. Provider and engine failure tests use controlled test doubles.
+- `.venv/bin/python scripts/check_benchmark_integration.py` generated a tiny GPT-2, imported it and executed one real queued base-only inference and scoring trial.
+- `.venv/bin/python scripts/check_benchmark_pair.py /tmp/lorafactory-fixture-base /tmp/lorafactory-fixture-adapter` used the locally generated base and a five-step PEFT adapter. It produced six trials, 24 case executions, three matched pairs and a second independent scoring pass over retained outputs.
+- `LORAFACTORY_SMOKE_ENGINE=torch-gpt2-local LORAFACTORY_SMOKE_REPETITIONS=1 .venv/bin/python scripts/check_benchmark_pair.py /tmp/lorafactory-fixture-base /tmp/lorafactory-fixture-adapter` exercised the independent local Torch GPT-2 engine and PEFT adapter. It produced two trials, eight case executions and one matched pair.
+- `.venv/bin/python scripts/check_agent_harness.py /tmp/lorafactory-fixture-base` completed a queued agent case using a subprocess-bound loopback model endpoint. The tiny model returned an invalid action, which was retained as a failure. A test double separately exercised both read-only tools and verified the reference was not sent to the model. A real successful model tool call remains unverified.
+- `.venv/bin/python scripts/check_performance.py /tmp/lorafactory-fixture-base` retained a warm-up and measured two output tokens over a 2.43-second serial dispatch-to-completion window, including process startup. First-token latency was unavailable.
+- Generate three small method fixtures using `.venv/bin/python scripts/check_three_methods.py /tmp/NEW_DIRECTORY`, then run `.venv/bin/python scripts/check_isolation.py /tmp/NEW_DIRECTORY/evidence.json`. The latter ran the direct-SFT and Trans-LoRA adapters on the same GPT-2 target with base/A/B/A/base switching and concurrent independent sessions. All five switching and two concurrency comparisons matched isolated references exactly for the recorded prompt. A failed isolation result and subsequent invalidation were tested using a controlled failure response.
+
+These checks establish only the local CPU fixture, engine, formats and protocols exercised. They do not establish GPU support, general model compatibility, streaming latency, loaded-server concurrency, or unrestricted agent execution.
