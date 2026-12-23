@@ -19,6 +19,7 @@ import httpx
 from playwright.sync_api import sync_playwright
 
 from lorafactory.catalog import Catalog
+from lorafactory.runner import stop_child
 from lorafactory.store import Store
 from lorafactory.unsloth_fixture import check_training
 
@@ -243,8 +244,7 @@ def run(scratch, expected_device=None):
                 )
             )
     finally:
-        app.terminate()
-        app.wait(timeout=20)
+        stop_child(app, timeout=20)
 
 
 if __name__ == "__main__":

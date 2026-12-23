@@ -113,6 +113,43 @@ def finish(store, job, status, result=None, error=None):
         return True
 
 
+def _stop_windows_tree(proc):
+    # A Windows venv interpreter or console entry point can be a launcher.
+    # Its children may still own workspace locks after the launcher exits.
+    processes = list(reversed(proc.children(recursive=True))) + [proc]
+    for process in processes:
+        try:
+            process.terminate()
+        except psutil.NoSuchProcess:
+            pass
+    _, alive = psutil.wait_procs(processes, timeout=2)
+    for process in alive:
+        try:
+            process.kill()
+        except psutil.NoSuchProcess:
+            pass
+    _, alive = psutil.wait_procs(alive, timeout=2)
+    if alive:
+        raise RuntimeError("Unable to stop all processes in the subprocess tree")
+
+
+def stop_child(child, timeout=10):
+    """Stop a subprocess we started and reap it before releasing its workspace."""
+    if child.poll() is None:
+        if _WINDOWS:
+            try:
+                _stop_windows_tree(psutil.Process(child.pid))
+            except psutil.NoSuchProcess:
+                pass
+        else:
+            child.terminate()
+    try:
+        child.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
 def stop_group(pid, job_id):
     """Stop a job's own process tree, never a reused or unrelated PID."""
     if not pid or not job_id:
@@ -127,24 +164,10 @@ def stop_group(pid, job_id):
             or not proc.is_running()
         ):
             return
-        descendants = proc.children(recursive=True)
         if _WINDOWS:
-            processes = list(reversed(descendants)) + [proc]
-            for process in processes:
-                try:
-                    process.terminate()
-                except psutil.NoSuchProcess:
-                    pass
-            _, alive = psutil.wait_procs(processes, timeout=2)
-            for process in alive:
-                try:
-                    process.kill()
-                except psutil.NoSuchProcess:
-                    pass
-            _, alive = psutil.wait_procs(alive, timeout=2)
-            if alive:
-                raise RuntimeError("Unable to stop all processes in the training job")
+            _stop_windows_tree(proc)
         else:
+            descendants = proc.children(recursive=True)
             if os.getpgid(pid) != pid:
                 return
             os.killpg(pid, signal.SIGTERM)
@@ -281,6 +304,7 @@ def run_once(store, shutdown=None):
         }
         env.update(
             PYTHONUNBUFFERED="1",
+            PYTHONUTF8="1",
             TOKENIZERS_PARALLELISM="false",
             HF_HOME=str(store.root / "hub"),
             OMP_NUM_THREADS="1",
@@ -310,7 +334,7 @@ def run_once(store, shutdown=None):
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True,
+                encoding="utf-8",
                 errors="replace",
             )
             db.execute("UPDATE jobs SET pid=? WHERE id=?", (proc.pid, uid))

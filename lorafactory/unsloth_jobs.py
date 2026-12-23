@@ -11,6 +11,7 @@ from pathlib import Path
 from .catalog import manifest
 from .data import tokenize
 from .presets import native_options
+from .runner import stop_child
 from .runtimes import _environment, recovery_modes, trainer_installation
 from .store import encode
 
@@ -126,14 +127,14 @@ def supervise(store, job_id, config, start):
     checkpoints = {}
     last = ""
     with (
-        (root / "trainer.log").open("w") as log,
+        (root / "trainer.log").open("w", encoding="utf-8") as log,
         subprocess.Popen(
             cmd,
             cwd=root,
             env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            text=True,
+            encoding="utf-8",
             errors="replace",
         ) as proc,
     ):
@@ -157,7 +158,7 @@ def supervise(store, job_id, config, start):
                     job_id, start + (0.85 - start) * step / p["steps"], encode(event)
                 )
         except Exception:
-            proc.kill()
+            stop_child(proc)
             raise
         if proc.wait():
             raise ValueError(f"Unsloth training failed. {last[-500:]} See {log.name}")

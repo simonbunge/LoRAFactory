@@ -21,6 +21,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from lorafactory.catalog import Catalog
+from lorafactory.runner import stop_child
 from lorafactory.store import Store
 
 TOKEN = "disposable-browser-test-token"
@@ -56,17 +57,8 @@ def start_server(root, port):
                 return proc
         except (urllib.error.URLError, TimeoutError):
             time.sleep(0.1)
-    proc.terminate()
+    stop_child(proc)
     raise RuntimeError("Test server failed to start")
-
-
-def stop_server(proc):
-    proc.terminate()
-    try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
 
 
 def mcp_preview(origin, params):
@@ -283,7 +275,7 @@ def main():
                 )
                 assert selected
                 browser.close()
-            stop_server(proc)
+            stop_child(proc)
             proc = start_server(root, port)
             with sync_playwright() as p:
                 browser = p.chromium.launch(
@@ -327,7 +319,7 @@ def main():
                 "Real comparison preview agrees with MCP; offline grid and saved chart restored after restart"
             )
         finally:
-            stop_server(proc)
+            stop_child(proc)
 
 
 if __name__ == "__main__":

@@ -1223,9 +1223,11 @@ def execute(store, action, p, job_id):
     if condition["harnesses"] == "agent-readonly":
         import os
         import secrets
-        import select
         import subprocess
         import sys
+        from concurrent.futures import ThreadPoolExecutor
+
+        from .runner import stop_child
 
         endpoint_token = secrets.token_urlsafe(32)
         env = dict(os.environ, LORAFACTORY_ENDPOINT_TOKEN=endpoint_token)
@@ -1248,18 +1250,15 @@ def execute(store, action, p, job_id):
             text=True,
             env=env,
         )
-        if not select.select([endpoint_process.stdout], [], [], 15)[0]:
-            endpoint_process.kill()
-            endpoint_process.wait()
-            raise RuntimeError("Agent inference endpoint did not start")
-        try:
-            endpoint = "http://127.0.0.1:" + str(
-                json.loads(endpoint_process.stdout.readline())["port"]
-            )
-        except Exception:
-            endpoint_process.kill()
-            endpoint_process.wait()
-            raise RuntimeError("Agent inference endpoint failed to start") from None
+        # Pipes cannot be passed to socket select() on Windows. Stop the
+        # endpoint before joining the reader if the startup deadline expires.
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            try:
+                line = reader.submit(endpoint_process.stdout.readline).result(timeout=15)
+                endpoint = "http://127.0.0.1:" + str(json.loads(line)["port"])
+            except Exception as exc:
+                stop_child(endpoint_process)
+                raise RuntimeError("Agent inference endpoint failed to start") from exc
     try:
         for index, case in enumerate(workload["cases"]):
             store.progress(
@@ -1339,12 +1338,7 @@ def execute(store, action, p, job_id):
                 measurement_end = perf_counter()
     finally:
         if endpoint_process:
-            endpoint_process.terminate()
-            try:
-                endpoint_process.wait(timeout=5)
-            except __import__("subprocess").TimeoutExpired:
-                endpoint_process.kill()
-                endpoint_process.wait()
+            stop_child(endpoint_process, timeout=5)
     trial = store.put(
         "benchmark_result",
         {

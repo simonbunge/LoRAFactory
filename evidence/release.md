@@ -15,7 +15,7 @@ uv run --locked --extra ml python scripts/check_recovery.py
 
 A fresh lightweight install passed 126 tests. The full suite passed 138 tests, including real model, conversion, adapter and validation checks. The warnings concerned the Starlette test client and PEFT's handling of GPT-2 Conv1D orientation. The recovery regression compared losses and adapter weights after resuming. A second run interrupted a supervised CPU job and completed the remaining work from a checkpoint. This exact replay check is specific to the CPU reference trainer.
 
-The [host workflow](../.github/workflows/verify.yml) runs the two test suites, live transport and browser checks, and wheel packaging on Linux, macOS and Windows. The [browser instructions](browser-assets.md) also describe a separate comparison check using a scored fixture.
+The [host workflow](../.github/workflows/verify.yml) runs the two test suites, live transport and browser checks, CPU interruption and recovery, and wheel packaging on Linux, macOS and Windows. The macOS job targets the minimum OS version of the Apple Silicon trainer. The [browser instructions](browser-assets.md) also describe a separate comparison check using a scored fixture.
 
 ## Real comparison
 

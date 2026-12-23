@@ -13,6 +13,8 @@ from pathlib import Path
 
 import httpx
 
+from lorafactory.runner import stop_child
+
 
 def entry_point(name):
     command = shutil.which(name, path=str(Path(sys.executable).parent))
@@ -81,5 +83,4 @@ with tempfile.TemporaryDirectory() as tmp:
                 "Authenticated stdio bridge completed a durable worker probe visible over live HTTP."
             )
     finally:
-        app.terminate()
-        app.wait(timeout=10)
+        stop_child(app)

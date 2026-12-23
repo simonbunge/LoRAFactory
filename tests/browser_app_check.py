@@ -17,6 +17,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from lorafactory.runner import stop_child
+
 
 def main():
     with socket.socket() as sock:
@@ -521,12 +523,7 @@ def main():
                 "Offline application navigation passed without browser errors or external requests"
             )
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+            stop_child(proc)
 
 
 if __name__ == "__main__":
