@@ -35,10 +35,10 @@ For the warm start result, use a fresh directory and replace `--restart` with `-
 
 ## Remaining hardware verification
 
-Run the same test on an x86-64 Linux or Windows machine with a physical NVIDIA GPU, targeting the assigned visible device. Record the host, driver, actual device, package versions, FP16 and 4-bit losses, checkpoint selection and reload measurements. Repeat on the other operating system before claiming both environments work on hardware.
+The [Linux x86-64 CUDA check](unsloth-cuda-linux.md) passed. Repeat on an x86-64 Windows machine with a physical NVIDIA GPU, targeting the assigned visible device. Record the host, driver, actual device, package versions, FP16 and 4-bit losses, checkpoint selection and reload measurements.
 
 ```sh
 uv run --locked --extra ml python scripts/check_unsloth.py .local/trainer-check --device cuda --trans --restart
 ```
 
-Neither CPU-only CI nor connector tests using doubles count as CUDA training. No compatible NVIDIA device was present on the verification machine.
+Neither CPU-only CI nor connector tests using doubles count as CUDA training.

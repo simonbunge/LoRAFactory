@@ -6,7 +6,7 @@ The criteria follow specification v1.2. Results apply to the configurations reco
 
 - LoRAFactory 0.2.1 uses shared runtime recipes in the UI, validation, command-line checks and browser verification. [Agent instructions](TRAINER-CHECK.md) apply to both accelerators. See [§13.7](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026) for the decision and rationale.
 - The [application checks](evidence/release.md) passed 127 tests in the lightweight environment and 139 with ML enabled on macOS 27.3 arm64, Apple M1 Max, Python 3.12.13. An isolated wheel passed offline browser and authenticated MCP tests.
-- [Hardware results](evidence/unsloth.md) cover real MLX training with automatic and explicit selection. Linux and Windows CUDA package resolution passed. No NVIDIA GPU was available. Next, run `uv run --locked --extra ml python scripts/check_unsloth.py .local/trainer-check --device cuda --trans --restart` on each NVIDIA host. Broader product limits are listed in [SUPPORT.md](SUPPORT.md).
+- [Apple Silicon](evidence/unsloth.md) and [Linux NVIDIA](evidence/unsloth-cuda-linux.md) hardware checks passed on the recorded fixtures. Windows CUDA package resolution passed; repeat the [hardware procedure](evidence/unsloth.md#remaining-hardware-verification) on Windows. See [SUPPORT.md](SUPPORT.md) for the limits.
 
 ### Cross-platform training · 0.2.1
 
@@ -19,7 +19,8 @@ The criteria follow specification v1.2. Results apply to the configurations reco
 | Recovery with the correct capabilities | Passed | First-step warm start and restart from the base completed. Exact mode was rejected on MLX. tests/test_unsloth_plans.py covers both job types and altered snapshots. |
 | Trans-LoRA target fitting | Passed | Two teacher-labelled rows, fresh MLX target adapter and independent changed-logit check in the [installed-wheel workflow](evidence/unsloth.md). |
 | Web and MCP | Passed | [Real browser job](evidence/unsloth-browser.json) used the identical authenticated MCP preview. The job completed after the browser exited. |
-| NVIDIA CUDA | Blocked | Requires physical NVIDIA hardware. [Verification procedure](evidence/unsloth.md#remaining-hardware-verification) and [resolved dependencies](evidence/unsloth-packages.json). CUDA unit tests use doubles. |
+| Linux NVIDIA CUDA | Passed | [RTX PRO 2000 Blackwell](evidence/unsloth-cuda-linux.md): FP16, 4-bit, restart, Trans-LoRA and browser/MCP launch. |
+| Windows NVIDIA CUDA | Blocked | Requires a physical Windows NVIDIA host. Run the [hardware procedure](evidence/unsloth.md#remaining-hardware-verification); [package resolution](evidence/unsloth-packages.json) alone is not a hardware test. |
 
 ## Evidence rules
 

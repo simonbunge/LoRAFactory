@@ -1,6 +1,6 @@
 # LoRAFactory
 
-A local workspace for training, transferring and evaluating LoRA adapters. Unsloth is the default trainer. LoRA and 4-bit LoRA have been verified on Apple Silicon with a tiny local Llama. The Linux and Windows CUDA recipes resolve, with physical NVIDIA tests still pending. See [support and gaps](SUPPORT.md) before using other models or hardware.
+A local workspace for training, transferring and evaluating LoRA adapters. Unsloth is the default trainer. LoRA and 4-bit LoRA have been verified with a tiny local Llama on Apple Silicon and [Linux with an NVIDIA RTX PRO 2000 Blackwell](evidence/unsloth-cuda-linux.md). The Windows CUDA recipe resolves; physical Windows verification is pending. See [support and gaps](SUPPORT.md) before using other models or hardware.
 
 ## Start
 
