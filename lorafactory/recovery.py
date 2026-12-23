@@ -1,4 +1,4 @@
-"""Local CPU trainer recovery. Only checkpoints produced by supervised jobs are loadable."""
+"""Supervised trainer recovery. Only checkpoints produced by supervised jobs are loadable."""
 
 import hashlib
 import json
@@ -114,27 +114,42 @@ def load(config, model, optimizer, scheduler):
 
 def handle(store, action, p):
     job = store.job(p["id"])
-    if (
-        job["action"] != "factory_train"
-        or job["payload"]["plan"]["method"] != "direct_sft"
-    ):
-        raise ValueError("Expected a direct SFT job")
+    direct = (
+        job["action"] == "factory_train"
+        and job["payload"]["plan"]["method"] == "direct_sft"
+    )
+    transfer = job["action"] == "trans_run"
+    if not direct and not transfer:
+        raise ValueError("Expected a direct SFT or Trans-LoRA training job")
     items = []
-    for root in (store.root / "training" / job["id"]).glob(
+    location = "training" if direct else "transfers"
+    for root in (store.root / location / job["id"]).glob(
         "attempt-*/checkpoints/[0-9]*-*"
     ):
         step, digest = root.name.split("-", 1)
-        if manifest(root)["digest"] != digest:
+        try:
+            if not step.isdigit() or manifest(root)["digest"] != digest:
+                continue
+            config = json.loads((root.parent.parent / "train.json").read_text())
+            meta = json.loads((root / "resume.json").read_text())
+        except (ValueError, OSError):
             continue
-        config = json.loads((root.parent.parent / "train.json").read_text())
-        meta = json.loads((root / "resume.json").read_text())
-        modes = ["warm_start", "restart"]
-        if (
-            config["preset"].get("selection") != "best_validation"
-            and meta["fingerprint"] == fingerprint(config)
-            and int(step) < int(config["preset"].get("steps", 10))
-        ):
-            modes.insert(0, "exact")
+        if config["preset"].get("trainer") == "unsloth":
+            if meta.get("plan") != job["payload"]["plan"]["digest"] or meta.get(
+                "step"
+            ) != int(step):
+                continue
+            modes = ["restart"]
+            if meta["device"] == "mlx":
+                modes.insert(0, "warm_start")
+        else:
+            modes = ["warm_start", "restart"]
+            if (
+                config["preset"].get("selection") != "best_validation"
+                and meta["fingerprint"] == fingerprint(config)
+                and int(step) < int(config["preset"].get("steps", 10))
+            ):
+                modes.insert(0, "exact")
         item = dict(step=int(step), digest=digest, modes=modes)
         items.append(item)
         if (
@@ -145,7 +160,7 @@ def handle(store, action, p):
             if p["mode"] not in modes:
                 raise ValueError("Unavailable recovery mode")
             return store.enqueue(
-                "factory_train",
+                job["action"],
                 {
                     **job["payload"],
                     "recovery": dict(
@@ -162,11 +177,20 @@ def handle(store, action, p):
     return {"items": sorted(items, key=lambda x: -x["step"])}
 
 
-def supervise(store, job_id, config):
+def supervise(store, job_id, config, start=0.05):
     root = Path(config["output"]).parent
     path = root / "train.json"
     path.write_text(encode(config))
-    store.progress(job_id, 0.05, "Starting PEFT trainer")
+    trainer = config["preset"].get("trainer")
+    if trainer == "unsloth":
+        from .unsloth_jobs import supervise as unsloth
+
+        return unsloth(store, job_id, config, start)
+    if trainer != "cpu_reference":
+        raise ValueError(
+            "Missing or unknown trainer. Review a fresh plan before training."
+        )
+    store.progress(job_id, start, "Starting CPU reference trainer")
     last = ""
     with (
         (root / "trainer.log").open("w") as log,
@@ -192,7 +216,10 @@ def supervise(store, job_id, config):
                 event = json.loads(line)
                 store.progress(
                     job_id,
-                    0.05 + 0.8 * event["step"] / int(config["preset"].get("steps", 10)),
+                    start
+                    + (0.85 - start)
+                    * event["step"]
+                    / int(config["preset"].get("steps", 10)),
                     line.strip(),
                 )
         if proc.wait():

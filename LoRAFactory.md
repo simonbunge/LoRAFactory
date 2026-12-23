@@ -5,7 +5,7 @@
 
 **Primary outcome** — Answer “Which specialist improves this base model, on which tasks, and at what cost in speed and memory?” Every displayed difference must lead back to the measured outputs, exact input files, software builds, configuration and machine.
 
-Sections 1–12 define product behaviour, logical metadata and acceptance criteria. Section 13 records the agreed implementation for the first release. The metadata dictionary remains independent of the physical storage layout.
+Sections 1–12 define product behaviour, logical metadata and acceptance criteria. Section 13 records the agreed implementation for the first release. The dated trainer amendment in §13.7 records the Unsloth decision for LoRAFactory 0.2.0. The metadata dictionary remains independent of the physical storage layout.
 
 ### Contents
 
@@ -571,7 +571,7 @@ These are requirements for the future application. They describe observable outc
 
 ### 12.3 Choices left open
 
-The first supported trainers, engines, harnesses, benchmark packages, transfer implementations, verified source–target pairs and subscription connectors remain open. The supported OS versions, isolation mechanisms and packaging for remote workers also remain open. Section 13 defines the application stack and local deployment.
+The first trainer decision is recorded in §13.7. Additional trainers, engines, harnesses, benchmark packages, transfer implementations, verified source–target pairs and subscription connectors remain open. The supported OS versions, isolation mechanisms and packaging for remote workers also remain open. Section 13 defines the application stack and local deployment.
 
 ## 13. Implementation architecture
 
@@ -587,6 +587,7 @@ Ship LoRAFactory as **one Python application** with a browser interface, one loc
 | Persistence | SQLite | Store catalogue metadata, configurations, job state, measurements, saved views and publication history |
 | Scheduling | APScheduler | Trigger watches and schedule recurring work |
 | MCP | FastMCP | Expose the same application operations and permission checks used by the web UI |
+| Adapter training | Unsloth with MLX or CUDA | Train Direct SFT and Trans-LoRA target adapters through a pinned local installation. See §13.7. |
 | Runtime management | uv and Python subprocesses | Manage isolated Python dependencies and supervise external trainers, engines, harnesses and runners |
 
 ### 13.2 Reuse standard UI components
@@ -638,6 +639,71 @@ Developing and deploying the application requires **no Node.js, npm, frontend co
 | I03 | Reopening a saved comparison restores its baseline, filters, grouping, metric definitions and visualisation. |
 | I04 | Changing a dashboard grouping preserves matched observations and produces the same aggregate as the corresponding server-side comparison. |
 | I05 | Restarting the application reconciles active work and scheduled scans without submitting duplicate jobs. |
+
+### 13.7 Unsloth trainer implementation · 23 December 2026
+
+**Decision.** LoRAFactory 0.2.0 uses Unsloth as the default trainer for Direct SFT and for fitting the fresh target adapter in Trans-LoRA. Apple Silicon is the first verified platform. The existing CPU implementation remains available as the explicitly selected `cpu_reference` trainer for small regression cases. No job can choose the CPU trainer as a fallback. Cross-LoRA continues to project weights and has no trainer or training checkpoint. The trained task discriminator, generation, filtering and teacher labelling remain separate stages under §§4.4–4.7.
+
+**Rationale.** Unsloth supplies the optimisation loop and device-specific model code. Using its Python APIs inside a supervised process gives the application control over the precise loss mask, training and validation rows, callbacks and selected checkpoint. It also lets one queue serve both accelerator paths without an additional Studio server. Keeping the installation separate allows Unsloth to run with Transformers 5 while the independent loader and existing inference connectors use the application's locked Transformers 4 environment.
+
+#### 13.7.1 Installations and supported configurations
+
+| Recipe | Local worker and trainer | Precision and training-time quantisation | Evidence |
+|---|---|---|---|
+| `unsloth-mlx` | macOS 15 or later on arm64. [FastMLXModel](https://github.com/unslothai/unsloth-zoo/blob/main/unsloth_zoo/mlx/loader.py) and [MLXTrainer](https://github.com/unslothai/unsloth-zoo/blob/main/unsloth_zoo/mlx/trainer.py) from Unsloth Zoo, MLX and Metal | FP16 by default. BF16 is configurable. Optional 4-bit affine quantisation on load. | Apple M1 Max, macOS 27.3, Python 3.12.13. Verified FP16 and 4-bit on a tiny generated Llama. |
+| `unsloth-cuda` | Linux x86-64, NVIDIA CUDA device 0. [Unsloth FastLanguageModel](https://github.com/unslothai/unsloth) and [TRL SFTTrainer](https://huggingface.co/docs/trl/en/sft_trainer) with PEFT | FP16 by default, BF16 subject to the device probe, optional bitsandbytes 4-bit loading. | Python 3.12 package resolution and connector tests using doubles. Physical CUDA execution remains unverified. |
+
+Both recipes pin `unsloth==2026.12.14`, `unsloth-zoo==2026.12.11`, `transformers==5.18.0`, `trl==1.20.0`, `peft==0.22.0`, `datasets==4.8.5` and `torch==2.14.1`. MLX adds `mlx==0.33.0`, `mlx-lm==0.32.2` and `mlx-vlm==0.8.5`. CUDA adds `bitsandbytes==0.51.0`. The release of Unsloth Zoo used here constrains MLX-VLM to 0.8.5 or earlier. The MLX connector handles text only. All secondary package versions are recorded at installation. The application requires its `ml` extra for tokenisation and verification.
+
+1. **Review.** Runtimes and MCP use `runtime_recipes` and `runtime_preview` with the recipe ID. Expose the host gate, pinned packages, source, commands, access, prerequisites, wrapper hashes and expected outputs. An administrator submits `runtime_install` with the reviewed ID and SHA-256 digest. An installation gets its own ID and `installations/<id>/env` under the data directory. Rebuilding preserves existing installations.
+2. **Install.** Use uv with the application interpreter. Dependency installation can contact the Python package registry. Separate HOME, Hugging Face and XDG caches and disable online Hub access, reporting and tokeniser parallelism during model operations. This is native host execution with dependency isolation. The process retains host filesystem access. Use trusted packages and weights.
+3. **Verify.** Check all pins, imports and device availability, including a Metal matrix operation on Apple Silicon. In private temporary storage, generate a two-layer random Llama and local tokenizer, train one step and independently verify the saved adapter. Persist the log, device evidence, changed-logit measurement, versions and status. Remove the probe data. A failed probe keeps its record and prevents selection. This probe establishes a minimal working trainer. Larger models and additional precision modes need their own evidence.
+4. **Bind.** Record the installed interpreter, recipe digest, hardware description, distribution inventory and environment fingerprint. The fingerprint uses the interpreter and environment configuration, package names and versions, installed-file sizes and modification times, and metadata and RECORD contents. It detects ordinary drift. It does not cryptographically attest every library file. Preview reads these files without importing the trainer or running its interpreter. Recompute at submission and execution. Reject stale, changed, retired, missing or mismatched installations. An administrator can request `runtime_probe` or `runtime_retire`. Changes to pinned dependencies require a fresh installation.
+
+#### 13.7.2 Plans, inputs and settings
+
+The web Factory and MCP share `factory_preview` and `factory_launch`. The transfer endpoints `trans_preview` and `trans_launch` bind the same target trainer. A preset names `trainer`, `device` and the explicit verified `installation_id`. A missing installation prevents execution. The plan stores the supplied preset, resolved preset, trainer descriptor, backend options and target estimates. The operator submits the reviewed plan digest as `expected_digest`. Direct SFT retains the existing seed and preset variation grid. A changed model revision, mix, training setting, runtime or backend configuration requires a new review.
+
+| Setting | Default and supported behaviour |
+|---|---|
+| Trainer and device | `unsloth` with `mlx` on Mac or `cuda` on a compatible Linux worker. The chosen installation must match the device. |
+| LoRA | Rank 4, alpha 8, dropout 0, no bias training, targets `q_proj` and `v_proj`. Also accept `k_proj`, `o_proj`, `gate_proj`, `up_proj` and `down_proj` where present. |
+| Model | Locally pinned Hugging Face floating-point safetensors, sharded or single-file, standard configuration and tokenizer. No remote model code. Reject missing projections, impossible ranks and context overflow. |
+| Loading | `dtype` is `float16` or `bfloat16`. `quantization` is `none` or `4bit`. The latter quantises the frozen base at load. A matching original floating build remains necessary for independent verification. |
+| Examples | Maximum length 512 tokens, right truncation, final completion loss, no packing. Draw the frozen weighted mix with replacement using its recorded seed. Keep validation rows separate. |
+| Optimisation | AdamW, constant learning rate 0.0002, zero warm-up, weight decay 0.01, gradient norm ceiling 1, micro-batch 1, accumulation 1, seed 42 and 10 update steps. Effective batch equals micro-batch times accumulation for the single device. |
+| Reporting and selection | Log every update. Default save interval equals the update count unless supplied. Validate at save boundaries when a validation slice exists. Select `final` or the lowest validation loss via `best_validation`. CUDA best selection requires the save interval to divide the step count. Trans-LoRA uses `final` because the derived dataset has no validation split. |
+
+The current header checks admit the text model types `llama`, `mistral`, `qwen2`, `qwen3`, `gemma`, `gemma2` and `gemma3_text`. Admission is a compatibility check only. Prequantised sources, custom model code, unsupported target names and unrecognised preset settings are excluded. Header inspection sums rank times the input and output dimensions of each matched matrix. Unmeasured hardware limits remain unknown. The connectors support a subset of the broader controls in §4.2.
+
+Tokenisation uses the same application code as the token inspector. Encode the prepared prompt and completion separately without automatic special tokens. Append one EOS to the completion, assign label −100 to the prompt, and truncate both arrays together. Reject a row without a supervised token after the causal shift. The trainer receives the actual token IDs and labels. MLX uses sequential order with extra EOS insertion and length sorting disabled, and gradient checkpointing enabled. CUDA uses the TRL sampler and dynamic padding with masked padding labels, skips dataset reprocessing and disables gradient checkpointing. The two implementations may differ in order, precision and quantisation. Comparing their scores requires a matched evaluation.
+
+#### 13.7.3 Execution and artifact contract
+
+1. **Dispatch.** A leased local `factory_train` or `trans_run` attempt invokes the shared supervisor. The service owns one scheduler and the persistent SQLite queue. Accelerator training occupies the exclusive local compute slot. Remote ML dispatch and native Windows process management remain outside verified coverage. The dedicated interpreter runs `python -I -u unsloth_runner.py <attempt>/unsloth.json`. The command uses a fixed packaged entry point and passes no shell fragments or credentials. It stays in the job process group for cancellation.
+2. **Train.** The MLX path uses `FastMLXModel.from_pretrained` with an absolute path, explicit dtype and quantisation, text-only loading and remote code disabled. It checks the projection modules and loaded bit widths before `get_peft_model`. `MLXTrainingConfig` and `MLXTrainer.train` own the updates. The CUDA path uses exact local model selection, device 0, `FastLanguageModel.get_peft_model`, `SFTConfig` and `SFTTrainer.train`. It checks the effective LoRA configuration and loaded quantisation. No external training service, GPU emulation or model download is required during a run.
+3. **Report.** Preserve `train.json` with the original rows and run identity, the private tokenised input `unsloth.json`, `trainer.log`, native saves, `result.json` and `verification.log`. Direct attempts use `training/<job>/attempt-<n>/`. Target fitting uses `transfers/<job>/attempt-<n>/`. The transfer retains its upstream stages separately. Forward structured step, validation and checkpoint events into Jobs. Include learning rate and loss, plus throughput, peak memory, elapsed time, token count and gradient norm when reported. Missing metrics remain unavailable.
+4. **Select and export.** Keep native saves in `native/checkpoint-<step>/`. On a completed save event, copy adapter weights and configuration to a private staging directory, add the resume manifest, hash the contents and rename atomically to `checkpoints/<step>-<digest>/`. Select only a completed step. MLX explicitly reloads every trainable tensor from the selected snapshot, then uses Unsloth's PEFT export. CUDA saves the selected PEFT model. The catalogue receives the separate `adapter/` directory with `adapter_config.json` and `adapter_model.safetensors`. Optimiser state, logs and examples stay outside that directory.
+5. **Verify independently.** Recheck the base digest. Run `python -m lorafactory.verify_peft <attempt>/train.json` in the application ML environment. Require the reviewed rank, alpha, dropout, supported scaling, exact layer coverage, paired finite matrices and correspondence to the selected checkpoint. MLX stores its A and B factors transposed relative to PEFT. Check each transpose for equality and check the MLX scale against alpha divided by rank. For CUDA, compare the native and exported PEFT tensors directly. Load the original base once on CPU at its stored dtype, compare the reloaded weights, and compare logits with the adapter disabled and enabled for up to three examples of at most 64 tokens each. Require finite values and a nonzero difference. This detects a missing or ineffective adapter. It cannot establish task improvement or equality of inference across quantisation schemes. Allow host memory for the floating-point base.
+6. **Register.** Only after these checks succeed, import the exported build and record the production method, base ID and digest, specialist, plan, training job, selected step, trainer identity, installation fingerprint, device, precision, quantisation, encoding and any recovery parent. Preserve the mix for Direct SFT or the kit, source teacher, generated inputs, labels and derived dataset for Trans-LoRA. The normal inference-engine activation probe still applies before benchmarking.
+
+#### 13.7.4 Interruption and recovery
+
+`checkpoints` and `recover_training` accept either training job type. A recovery request identifies the original job, step, checkpoint digest and mode. Recompute the digest and verify the frozen plan and base. Enqueue a separate job and retain its parent. Trans-LoRA recovery uses the retained generation and labelling stages when their cached inputs and outputs validate.
+
+| Trainer | Recovery offered | Reason |
+|---|---|---|
+| Unsloth MLX | Warm start or restart | An MLX warm start restores the adapter tensors and starts a new optimiser and step schedule. The installed trainer's native saves do not establish complete RNG and sampler replay under §9. |
+| Unsloth CUDA | Restart | Restore of optimiser, schedule, sampler and RNG state has no hardware verification. |
+| CPU reference | Warm start, restart and eligible exact resume | Earlier compatible final-selection checkpoints have a separate tested state format. Never load these into Unsloth. |
+
+A restart begins from the pinned base. Refuse unsupported modes and incomplete, stale or altered checkpoints. A pre-upgrade training plan with no explicit trainer must be reviewed again. Retain the old job and its artifacts for inspection.
+
+#### 13.7.5 Implementation and verification references
+
+- [Installation recipes and probes](lorafactory/runtimes.py), [preset compiler](lorafactory/presets.py), [Factory](lorafactory/factory.py), [Trans-LoRA](lorafactory/trans.py) and [recovery](lorafactory/recovery.py) implement the shared application services.
+- [Supervisor](lorafactory/unsloth_jobs.py), [worker entry point](lorafactory/unsloth_runner.py), [MLX](lorafactory/unsloth_mlx.py), [CUDA](lorafactory/unsloth_cuda.py) and [independent verification](lorafactory/verify_peft.py) define the process and artifact contracts.
+- [Reproduction and measurements](evidence/unsloth.md) cover the isolated installation, real Mac training, checkpoint handling, adapter conversion, web submission and MCP parity. [Support matrix](SUPPORT.md) distinguishes physical tests from package resolution and test doubles.
 
 ### Design references
 

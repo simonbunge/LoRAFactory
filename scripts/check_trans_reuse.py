@@ -63,7 +63,7 @@ def main(root):
     common = {
         "kit_id": imported["id"],
         "target_ids": [target["id"]],
-        "preset": {"steps": 2},
+        "preset": {"trainer": "cpu_reference", "steps": 2},
     }
     blocked = {**common, "settings": {"desired": 2, "budget": 2, "threshold": 1.0}}
     plan = store.call("trans_preview", blocked)["plan"]

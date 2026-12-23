@@ -4,10 +4,21 @@ Baseline: specification v1.2. This is a working checklist for the implementing a
 
 ## Progress
 
-- Active milestone — M6 handover. Numbered acceptance fixtures completed within the local scope in SUPPORT.md.
-- Next action — Before widening support, verify real provider connections in an authorised test account and add physical worker and model-pair evidence. See SUPPORT.md for remaining implementation work.
-- Latest verification — macOS arm64, Python 3.12.13. 60 tests passed including CPU integration. Installed wheel passed three offline browser checks and live authenticated stdio-to-HTTP job submission. See evidence/release.md.
-- Known blockers — Live publication, paid services and large downloads were not exercised. Advanced runtime, remote ML, hardware and metric coverage remain incomplete as detailed in SUPPORT.md.
+- Released the Unsloth trainer integration in LoRAFactory 0.2.0. Direct SFT and Trans-LoRA target fitting use the same default trainer. Cross-LoRA remains a projection.
+- Verified macOS 27.3 arm64, Apple M1 Max and Python 3.12.13. The full suite passed 92 tests. Installed-wheel training, a real browser launch, authenticated MCP plan parity, checkpoint warm start and independent PEFT reload all passed. The normal checkout workspace has a verified MLX installation.
+- [Unsloth hardware evidence and commands](evidence/unsloth.md) and [§13.7 implementation amendment](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026) describe the new release. The earlier [CPU release evidence](evidence/release.md) remains a historical record.
+- Next hardware action — Run the reviewed CUDA installation and 4-bit fixture on a Linux x86-64 NVIDIA host. No NVIDIA device was available locally. Live services, remote ML, production models and the remaining product gaps in [SUPPORT.md](SUPPORT.md) remain unverified.
+
+### Trainer amendment · 0.2.0
+
+| Check | Status | Evidence |
+|---|---|---|
+| Unsloth installation and device contract | Passed | [Real MLX probe](evidence/unsloth-mlx.json) trained and loaded an adapter on the Mac. tests/test_trainer_runtime.py covers retirement, isolation, inventory and simulated drift. |
+| Direct SFT, validation and 4-bit loading | Passed | [Three steps per mode](evidence/unsloth-mlx.json) with explicit split, lowest validation loss, exact native factor comparison and independent CPU PEFT reload. |
+| Recovery with the correct capabilities | Passed | First-step warm start completed. Exact mode was rejected on MLX. tests/test_unsloth_plans.py covers both job types and altered snapshots. |
+| Trans-LoRA target fitting | Passed | Two teacher-labelled rows, fresh MLX target adapter and independent changed-logit check in the [installed-wheel workflow](evidence/unsloth.md). |
+| Web and MCP | Passed | [Real browser job](evidence/unsloth-browser.json) used the identical authenticated MCP preview. The job completed after the browser exited. |
+| NVIDIA CUDA | Blocked | Requires physical NVIDIA hardware. [Verification procedure](evidence/unsloth.md#remaining-hardware-verification) and [resolved dependencies](evidence/unsloth-packages.json). CUDA unit tests use doubles. |
 
 ## Evidence rules
 
@@ -41,7 +52,7 @@ Use **Pending**, **In progress**, **Passed**, **Failed** or **Blocked**. For eac
 | ID | Acceptance scenario and expected outcome | Status | Evidence |
 |---|---|---|---|
 | A07 | A specialist is selected for two compatible bases — The preview shows two jobs with independent outputs and shared training intent. | Passed | scripts/check_recovery.py trains two independent builds from one specialist on locally generated GPT-2. |
-| A09 | Training stops after a checkpoint — The operator can distinguish exact resume, warm start and restart before choosing. | Passed | scripts/check_recovery.py resumes step 2 and matches step 4 weights and losses exactly. Also cancelled a live training process after step 5 and completed step 100 through exact recovery. |
+| A09 | Training stops after a checkpoint — The operator can distinguish exact resume, warm start and restart before choosing. | Passed | CPU reference only. scripts/check_recovery.py resumes step 2 and matches step 4 weights and losses exactly. Also cancelled a live training process after step 5 and completed step 100 through exact recovery. |
 | A10 | Training and evaluation examples overlap — Affected cases are identified where possible and contaminated results are excluded from the default comparison. | Passed | test_frozen_overlap_and_multidataset_membership identifies case c and excludes it from the comparison. |
 | A19 | Start a new specialist — Direct SFT is selected. Choosing a transfer method replaces irrelevant fields with its prerequisites. | Passed | tests/browser_app_check.py confirms Direct SFT default and method-specific prerequisites in a disposable browser. |
 
@@ -82,4 +93,4 @@ Use **Pending**, **In progress**, **Passed**, **Failed** or **Blocked**. For eac
 - [x] The support matrix identifies tested and unverified hardware, model pairs, connectors, isolation levels and external services.
 - [x] The handover includes setup, operation, recovery, remaining gaps and reproducible verification commands.
 
-The eleven screens and §10.2 capability groups are mapped in [CONTRACT.md](CONTRACT.md). Full behavioral coverage remains open. See [support limits](SUPPORT.md) and [verification](evidence/release.md).
+The eleven screens and §10.2 capability groups are mapped in [CONTRACT.md](CONTRACT.md). Full behavioral coverage remains open. See [support limits](SUPPORT.md) and [current verification](evidence/unsloth.md).

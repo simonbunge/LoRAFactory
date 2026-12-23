@@ -72,7 +72,7 @@ def main(root):
             "method": "direct_sft",
             "target_ids": [base["id"]],
             "specialist_id": specialist["id"],
-            "preset": {"steps": 5},
+            "preset": {"trainer": "cpu_reference", "steps": 5},
         }
         plan = store.call("factory_preview", p)["plan"]
         store.call("factory_launch", {**p, "expected_digest": plan["digest"]})
@@ -119,7 +119,7 @@ def main(root):
             "threshold": 0.00001,
             "allow_truncated_teacher": True,
         },
-        "preset": {"steps": 2},
+        "preset": {"trainer": "cpu_reference", "steps": 2},
     }
     transfer_plan = store.call("factory_preview", tp)["plan"]
     store.call("factory_launch", {**tp, "expected_digest": transfer_plan["digest"]})

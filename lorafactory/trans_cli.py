@@ -32,6 +32,8 @@ def run(config):
                 truncation=True,
                 max_length=int(config.get("max_input_tokens", 48)),
             )
+            if model.config.model_type != "gpt2":
+                inputs.pop("token_type_ids", None)
             if not inputs["input_ids"].shape[1]:
                 raise ValueError("Model prompt has no tokens")
             kwargs = {

@@ -9,5 +9,6 @@ collect_ignore = (
         "test_conversion.py",
         "test_int8.py",
         "test_validation.py",
+        "test_verify_peft.py",
     ]
 )

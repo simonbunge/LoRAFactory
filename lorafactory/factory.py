@@ -329,14 +329,24 @@ def _preview(store, p):
     )
     mix_id = p.get("mix_id") or (specialist or {}).get("mix_id")
     mix = store.get(mix_id, "training_mix") if mix_id else None
-    from .presets import compile_preset, inspect_target
+    from .presets import compile_preset, inspect_target, native_options, resolve_trainer
 
     preset = p.get("preset") or {}
+    runtime = None
+    runtime_reasons = []
     if method == "direct_sft":
         preset = compile_preset(preset)
+        runtime = resolve_trainer(store, preset, runtime_reasons)
+        has_validation = bool(
+            mix
+            and any(
+                store.get(item["data_id"], "prepared_data").get("validation")
+                for item in mix["items"]
+            )
+        )
     rows = []
     for target_id in targets:
-        reasons = []
+        reasons = runtime_reasons.copy()
         cross = None
         target_digest = None
         estimates = {}
@@ -360,14 +370,10 @@ def _preview(store, p):
                 )
         if (
             method == "direct_sft"
-            and mix
-            and preset.get("selection") == "best_validation"
+            and preset["selection"] == "best_validation"
+            and not has_validation
         ):
-            if not any(
-                store.get(i["data_id"], "prepared_data").get("validation")
-                for i in mix["items"]
-            ):
-                reasons.append("Best checkpoint selection requires a validation slice")
+            reasons.append("Best checkpoint selection requires a validation slice")
         if method == "direct_sft" and not mix:
             reasons.append("A prepared training mix is required")
         if method == "cross_lora":
@@ -402,6 +408,10 @@ def _preview(store, p):
         "source_adapter_id": p.get("source_adapter_id"),
         "kit_id": p.get("kit_id"),
     }
+    if method == "direct_sft":
+        plan["trainer_runtime"] = runtime
+        plan["native_options"] = native_options(preset, has_validation)
+        plan["supplied_preset"] = p.get("preset") or {}
     if method == "cross_lora":
         plan.update(
             source_base_id=p.get("source_base_id"),
@@ -541,6 +551,22 @@ def handle(store, action, p):
     raise ValueError(f"Unknown factory action: {action}")
 
 
+def trainer_metadata(plan, result):
+    preset = plan["preset"]
+    runtime = plan.get("trainer_runtime") or {}
+    return {
+        "trainer": preset.get("trainer", "cpu_reference"),
+        "trainer_installation_id": runtime.get("id"),
+        "trainer_version": runtime.get("versions", {}).get("unsloth"),
+        "trainer_fingerprint": runtime.get("fingerprint"),
+        "training_device": preset["device"],
+        "training_precision": preset["dtype"],
+        "training_quantization": preset["quantization"],
+        "adapter_format": "peft",
+        "selected_step": result.get("selected_step", result["steps"]),
+    }
+
+
 def execute(store, action, p, job_id):
     if action != "factory_train":
         raise ValueError(f"Unknown factory job: {action}")
@@ -586,16 +612,19 @@ def execute(store, action, p, job_id):
         plan_digest=plan["digest"],
         base_digest=target["target_digest"],
         recovery=p.get("recovery"),
+        trainer_runtime=plan.get("trainer_runtime"),
+        native_options=plan.get("native_options"),
+        verifier_versions=target["estimates"].get("runtime"),
     )
     training_result = supervise(store, job_id, config)
     metadata = {
+        **trainer_metadata(plan, training_result),
         "production_method": "direct_sft",
         "target_base": target["target_id"],
         "target_base_id": target["target_id"],
         "target_base_digest": target["target_digest"],
         "specialist_id": plan["specialist_id"],
         "training_job_id": job_id,
-        "selected_step": training_result.get("selected_step", training_result["steps"]),
         "recovery": p.get("recovery"),
         "mix_id": mix["id"],
         "mix_digest": mix["digest"],

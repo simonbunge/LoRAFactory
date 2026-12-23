@@ -97,6 +97,8 @@ def infer(base, prompt, adapter=None, max_new_tokens=4):
         model = PeftModel.from_pretrained(model, adapter, is_trainable=False)
     model.eval()
     encoded = tokenizer(prompt, return_tensors="pt")
+    if model.config.model_type != "gpt2":
+        encoded.pop("token_type_ids", None)
     if not encoded["input_ids"].shape[1]:
         encoded = {
             "input_ids": torch.tensor([[tokenizer.bos_token_id]]),

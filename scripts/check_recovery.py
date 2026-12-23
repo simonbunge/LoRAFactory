@@ -42,7 +42,12 @@ def run(root):
     payload = {
         "target_ids": bases,
         "specialist_id": specialist["id"],
-        "preset": {"steps": 4, "save_steps": 2, "dropout": 0.1},
+        "preset": {
+            "trainer": "cpu_reference",
+            "steps": 4,
+            "save_steps": 2,
+            "dropout": 0.1,
+        },
     }
     plan = store.call("factory_preview", payload)["plan"]
     batch = store.call("factory_launch", dict(payload, expected_digest=plan["digest"]))
@@ -72,7 +77,7 @@ def run(root):
     interruption = {
         **payload,
         "target_ids": [bases[0]],
-        "preset": {"steps": 100, "save_steps": 5},
+        "preset": {"trainer": "cpu_reference", "steps": 100, "save_steps": 5},
     }
     review = store.call("factory_preview", interruption)["plan"]
     queued = store.call(

@@ -77,7 +77,11 @@ def test_batch_plan_and_stale_digest(environment):
         {"items": [{"data_id": data["id"], "weight": 2}], "draws": 3},
     )["mix"]
     spec = handle(store, "specialist_create", {"mix_id": mix["id"]})["specialist"]
-    params = {"target_ids": [base["id"]], "specialist_id": spec["id"]}
+    params = {
+        "target_ids": [base["id"]],
+        "specialist_id": spec["id"],
+        "preset": {"trainer": "cpu_reference"},
+    }
     plan = handle(store, "factory_preview", params)["plan"]
     assert plan["method"] == "direct_sft" and plan["rows"][0]["eligible"]
     with pytest.raises(ValueError, match="changed"):
@@ -229,6 +233,7 @@ def test_seed_grid_and_kit_permission(environment):
     request = dict(
         target_ids=[base["id"]],
         mix_id=mix["id"],
+        preset={"trainer": "cpu_reference"},
         variations=[{"rank": 2}, {"rank": 4}],
         seeds=[11, 12],
         prepare_kit=True,
@@ -304,7 +309,11 @@ def test_transfer_freezes_benchmark_workload_hashes(environment, monkeypatch):
     workload = store.put(
         "benchmark_workload", {"cases": [{"id": "one", "prompt": "held-out"}]}
     )
-    params = {"kit_id": kit["id"], "target_ids": [base["id"]]}
+    params = {
+        "kit_id": kit["id"],
+        "target_ids": [base["id"]],
+        "preset": {"trainer": "cpu_reference"},
+    }
     before = trans.transfer_preview(store, params)
     assert before["benchmark_workloads"][0]["prompt_hashes"] == [
         trans.fingerprint("held-out")

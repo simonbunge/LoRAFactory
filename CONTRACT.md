@@ -19,8 +19,8 @@ Pass the same fields and preview.manifest.digest as expected_digest to catalog_i
 | Overview | State, storage, jobs, finding counts through discovery | tests/browser_app_check.py, tests/test_service.py |
 | Discover | Watches, scans, review, findings, Hub preview and download | tests/test_catalog.py, tests/test_transfers.py |
 | Library | Browse, import, verify, bind, inspect lineage and evict | tests/test_catalog.py, tests/test_service.py |
-| Runtimes | Workers, recipe preview, installation, probing, conversion and retirement | tests/test_workers.py, tests/test_service.py, tests/test_conversion.py |
-| Factory | Prepare data, define a specialist, train, transfer, inspect and recover | tests/test_factory.py, tests/test_validation.py, tests/test_cross_integration.py, scripts/check_three_methods.py, scripts/check_trans_reuse.py |
+| Runtimes | Workers, recipe preview, installation, probing, conversion and retirement | tests/test_workers.py, tests/test_service.py, tests/test_conversion.py, tests/test_trainer_runtime.py, scripts/check_unsloth.py |
+| Factory | Prepare data, define a specialist, train, transfer, inspect and recover | tests/test_factory.py, tests/test_validation.py, tests/test_cross_integration.py, scripts/check_three_methods.py, scripts/check_trans_reuse.py, tests/test_unsloth_plans.py, tests/browser_unsloth_check.py |
 | Workloads | Custom cases, local multiple-choice release, performance and scoring | tests/test_benchmark.py, scripts/check_performance.py |
 | Experiments | Eligibility and exclusions, freeze, dispatch, clone, pause and retry | tests/test_experiments.py, tests/browser_comparison_check.py |
 | Results | Saved layouts, retained cases, secondary scoring, metrics and exports | tests/test_analysis.py, tests/test_benchmark.py, tests/browser_comparison_check.py |

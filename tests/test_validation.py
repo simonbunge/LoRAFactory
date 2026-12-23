@@ -37,7 +37,9 @@ def test_validation_selection_and_chain(tmp_path):
         prepare_kit=True,
         authorised_retention=True,
         kit_settings={"synthetic_count": 1},
-        preset=dict(selection="best_validation", steps=3, save_steps=1),
+        preset=dict(
+            trainer="cpu_reference", selection="best_validation", steps=3, save_steps=1
+        ),
     )
     plan = s.call("factory_preview", options)["plan"]
     s.call("factory_launch", dict(options, expected_digest=plan["digest"]))

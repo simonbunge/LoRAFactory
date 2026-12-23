@@ -1,0 +1,11 @@
+{
+  "browser": "Chromium",
+  "mcp_plan_match": true,
+  "digest": "fd58ef21bd9d364e831193ed87ff7e98533eb1806816d37c2579cdbe15ed8b75",
+  "job": "a3ed4a8bcf784587a1b89e0ebc95fe13",
+  "status": "succeeded",
+  "backend": "unsloth-mlx",
+  "step": 1,
+  "native_checkpoint_match": true,
+  "logit_max_abs_delta": 0.0076904296875
+}

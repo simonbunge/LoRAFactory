@@ -315,20 +315,28 @@ def transfer_preview(store, p):
     threshold = float(settings.get("threshold", kit["decision_rule"]["threshold"]))
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
         raise ValueError("Discriminator threshold must be greater than 0 and at most 1")
-    from .presets import compile_preset, inspect_target
+    from .presets import compile_preset, inspect_target, native_options, resolve_trainer
 
     preset = compile_preset(p.get("preset") or {})
+    if preset["selection"] != "final":
+        raise ValueError(
+            "Trans-LoRA has no validation split. Select the final checkpoint."
+        )
+    runtime_reasons = []
+    runtime = resolve_trainer(store, preset, runtime_reasons)
     targets = []
     for target_id in p.get("target_ids") or []:
         target, target_path = _asset(store, target_id, "model")
-        reasons = []
-        inspect_target(Path(target_path), preset, reasons)
+        reasons = runtime_reasons.copy()
+        estimates = inspect_target(Path(target_path), preset, reasons)
         if reasons:
             raise ValueError(
                 "Target training preset is incompatible: " + "; ".join(reasons)
             )
         generator, _ = _asset(store, p.get("generator_id") or target_id, "model")
-        targets.append({"target": target, "generator": generator})
+        targets.append(
+            {"target": target, "generator": generator, "estimates": estimates}
+        )
     if not targets:
         raise ValueError("Select at least one target base")
     workloads = []
@@ -363,6 +371,9 @@ def transfer_preview(store, p):
             ),
         },
         "preset": preset,
+        "supplied_preset": p.get("preset") or {},
+        "trainer_runtime": runtime,
+        "native_options": native_options(preset, False),
         "specialist_id": p.get("specialist_id"),
     }
     plan["digest"] = _hash(plan)
@@ -578,6 +589,11 @@ def execute(store, action, p, job_id):
     _, generator_path = _resolve(
         store, target["generator"]["id"], target["generator"]["digest"]
     )
+    if p.get("recovery"):
+        # A fresh target-training job must reuse the reviewed teacher rows.
+        parent = store.root / "transfers" / p["recovery"]["parent"]
+        for name in ("generated", "labelled"):
+            (stage / f"{name}.json").write_bytes((parent / f"{name}.json").read_bytes())
     settings = plan["settings"]
     forbidden = set(kit["forbidden_hashes"])
     for workload in plan["benchmark_workloads"]:
@@ -662,37 +678,30 @@ def execute(store, action, p, job_id):
         derived_payload,
         id=_hash({"job_id": job_id, "stage": "derived_dataset"}),
     )
-    output = stage / "adapter"
-    config_path = stage / "target-training.json"
+    from .factory import trainer_metadata
+    from .recovery import supervise
+
+    output = stage / f"attempt-{store.job(job_id)['attempt']}" / "adapter"
+    output.parent.mkdir(parents=True, exist_ok=True)
     config = {
         "base": str(target_path),
         "output": str(output),
         "rows": labelled["rows"],
+        "validation": [],
         "preset": plan["preset"],
+        "base_digest": target["target"]["digest"],
+        "plan_digest": plan["digest"],
+        "trainer_runtime": plan.get("trainer_runtime"),
+        "native_options": plan.get("native_options"),
+        "verifier_versions": target.get("estimates", {}).get("runtime"),
+        "recovery": p.get("recovery"),
     }
-    config_path.write_text(json.dumps(config, sort_keys=True), encoding="utf-8")
-    store.progress(job_id, 0.65, "Training a fresh target adapter from teacher answers")
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "lorafactory.ml_cli",
-            "train",
-            "--config",
-            str(config_path),
-        ],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=False,
-    )
-    (stage / "trainer.log").write_text(result.stdout, encoding="utf-8")
-    if result.returncode:
-        raise ValueError(f"Target SFT failed; see {stage / 'trainer.log'}")
-    training = json.loads(result.stdout.strip().splitlines()[-1])
+    training = supervise(store, job_id, config, start=0.65)
     metadata = {
+        **trainer_metadata(plan, training),
         "production_method": "trans_lora",
         "training_method": "direct_sft",
+        "recovery": p.get("recovery"),
         "target_base": target["target"]["id"],
         "target_base_id": target["target"]["id"],
         "target_base_digest": target["target"]["digest"],

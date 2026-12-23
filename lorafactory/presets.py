@@ -1,10 +1,12 @@
-"""Compile supported CPU trainer settings without importing an ML runtime."""
+"""Compile frozen trainer settings without importing an ML runtime."""
 
 import json
 import math
+import platform
 from importlib.metadata import PackageNotFoundError, version
 
-DEFAULTS = dict(
+CPU = dict(
+    trainer="cpu_reference",
     selection="final",
     rank=4,
     alpha=8,
@@ -26,11 +28,29 @@ DEFAULTS = dict(
 )
 
 
+UNSLOTH = dict(
+    CPU,
+    trainer="unsloth",
+    installation_id=None,
+    target_modules=["q_proj", "v_proj"],
+    device="mlx" if platform.system() == "Darwin" else "cuda",
+    dtype="float16",
+    learning_rate=0.0002,
+    max_length=512,
+)
+
+
 def compile_preset(supplied):
-    unknown = set(supplied) - set(DEFAULTS) - {"save_steps"}
+    if not isinstance(supplied, dict):
+        raise ValueError("Expected a training preset object")
+    trainer = supplied.get("trainer", "unsloth")
+    if trainer not in ("unsloth", "cpu_reference"):
+        raise ValueError("Choose unsloth or cpu_reference")
+    defaults = UNSLOTH if trainer == "unsloth" else CPU
+    unknown = set(supplied) - set(defaults) - {"save_steps"}
     if unknown:
         raise ValueError(f"Unsupported trainer settings {sorted(unknown)}")
-    config = {**DEFAULTS, **supplied}
+    config = {**defaults, **supplied}
     config.setdefault("save_steps", config["steps"])
     for k in [
         "rank",
@@ -44,7 +64,11 @@ def compile_preset(supplied):
         if type(config[k]) is not int or config[k] < 1:
             raise ValueError(f"{k} requires a positive integer")
     for k in ["learning_rate", "weight_decay", "gradient_clip", "dropout"]:
-        if not math.isfinite(config[k]) or config[k] < 0:
+        if (
+            type(config[k]) not in (int, float)
+            or not math.isfinite(config[k])
+            or config[k] < 0
+        ):
             raise ValueError(f"Invalid {k}")
     if (
         config["dropout"] >= 1
@@ -60,9 +84,33 @@ def compile_preset(supplied):
         or not all(isinstance(m, str) and m for m in config["target_modules"])
     ):
         raise ValueError("Select one or more named target modules")
+    if len(set(config["target_modules"])) != len(config["target_modules"]):
+        raise ValueError("Duplicate LoRA target modules")
+    if config["selection"] not in ("final", "best_validation"):
+        raise ValueError("Choose final or best_validation")
+    if trainer == "unsloth":
+        if config["device"] not in ("mlx", "cuda"):
+            raise ValueError("Unsloth requires device=mlx or cuda")
+        if config["installation_id"] is not None and not isinstance(
+            config["installation_id"], str
+        ):
+            raise ValueError("Select a trainer installation by ID")
+        if config["dtype"] not in ("float16", "bfloat16"):
+            raise ValueError("Unsloth requires float16 or bfloat16")
+        if config["optimizer"] != "AdamW" or config["schedule"] != "constant":
+            raise ValueError("Unsloth connector requires AdamW and a constant schedule")
+        if config["quantization"] not in ("none", "4bit"):
+            raise ValueError("Unsloth supports quantization=none or 4bit")
+        if (
+            config["device"] == "cuda"
+            and config["selection"] == "best_validation"
+            and config["steps"] % config["save_steps"]
+        ):
+            raise ValueError("For CUDA best validation, save_steps must divide steps")
+        return config
     for k in ["device", "optimizer", "schedule", "dtype"]:
-        if config[k] != DEFAULTS[k]:
-            raise ValueError(f"CPU connector supports {k}={DEFAULTS[k]} only")
+        if config[k] != CPU[k]:
+            raise ValueError(f"CPU connector supports {k}={CPU[k]} only")
     if config["quantization"] not in ("none", "cpu_int8_weight_only"):
         raise ValueError(
             "CPU connector supports quantization=none or cpu_int8_weight_only"
@@ -71,13 +119,42 @@ def compile_preset(supplied):
         config["target_modules"] != ["c_attn"] or config["dropout"] != 0
     ):
         raise ValueError("CPU int8 supports only target_modules=[c_attn] and dropout=0")
-    if config["selection"] not in ("final", "best_validation"):
-        raise ValueError("Choose final or best_validation")
     if config["selection"] == "best_validation" and config["quantization"] != "none":
         raise ValueError(
             "Best validation selection requires the floating-point CPU trainer"
         )
     return config
+
+
+def resolve_trainer(store, preset, reasons):
+    if preset["trainer"] == "cpu_reference":
+        return None
+    from .runtimes import trainer_installation
+
+    try:
+        runtime = trainer_installation(
+            store, preset["installation_id"], preset["device"]
+        )
+        if (
+            preset["device"] == "cuda"
+            and preset["dtype"] == "bfloat16"
+            and not runtime["probe"].get("bfloat16")
+        ):
+            reasons.append("This CUDA device does not support bfloat16")
+        return runtime
+    except (ValueError, OSError) as exc:
+        reasons.append(str(exc))
+        return None
+
+
+def native_options(preset, validation):
+    if preset.get("trainer") != "unsloth":
+        return None
+    if preset["device"] == "mlx":
+        from .unsloth_mlx import options
+    else:
+        from .unsloth_cuda import options
+    return options(preset, validation)
 
 
 def inspect_target(path, config, reasons):
@@ -87,12 +164,48 @@ def inspect_target(path, config, reasons):
         "trainable_parameters": None,
         "runtime": {},
     }
-    for pkg in ["torch", "peft", "transformers"]:
+    for pkg in ["torch", "peft", "transformers", "tokenizers", "safetensors"]:
         try:
             details["runtime"][pkg] = version(pkg)
         except PackageNotFoundError:
             reasons.append(f"Missing {pkg}. Install the ml extra.")
     cfg = json.loads((path / "config.json").read_text())
+    if config.get("trainer") == "unsloth":
+        if cfg.get("model_type") not in (
+            "llama",
+            "mistral",
+            "qwen2",
+            "qwen3",
+            "gemma",
+            "gemma2",
+            "gemma3_text",
+        ):
+            reasons.append(
+                f"Unsupported Unsloth text architecture: {cfg.get('model_type')}"
+            )
+        if (
+            not (path / "tokenizer.json").is_file()
+            and not (path / "tokenizer.model").is_file()
+        ):
+            reasons.append("Unsloth requires a local tokenizer")
+        if cfg.get("auto_map") or cfg.get("quantization"):
+            reasons.append(
+                "Select standard local floating-point weights without custom code or prequantization"
+            )
+        details.update(
+            backend=f"unsloth-{config['device']}",
+            export="peft",
+            recovery=["warm_start", "restart"]
+            if config["device"] == "mlx"
+            else ["restart"],
+            quantization="none"
+            if config["quantization"] == "none"
+            else (
+                "MLX runtime 4-bit affine"
+                if config["device"] == "mlx"
+                else "bitsandbytes runtime 4-bit"
+            ),
+        )
     if config["quantization"] == "cpu_int8_weight_only":
         details["quantization"] = {
             "storage": "int8 Conv1D weights, symmetric per output channel",
@@ -126,6 +239,31 @@ def inspect_target(path, config, reasons):
             dtype not in ("F16", "BF16", "F32", "F64") for _, dtype in shapes.values()
         ):
             reasons.append("CPU int8 trainer requires floating-point source weights")
+        if config.get("trainer") == "unsloth":
+            if any(
+                dtype not in ("F16", "BF16", "F32")
+                for key, (_, dtype) in shapes.items()
+                if key.endswith(".weight")
+            ):
+                reasons.append(
+                    "Unsloth requires floating-point safetensors. Choose 4bit to quantize at load."
+                )
+            if any(
+                name
+                not in {
+                    "q_proj",
+                    "k_proj",
+                    "v_proj",
+                    "o_proj",
+                    "gate_proj",
+                    "up_proj",
+                    "down_proj",
+                }
+                for name in config["target_modules"]
+            ):
+                reasons.append(
+                    "Select attention or MLP projection module names for Unsloth"
+                )
         params = 0
         for module in config["target_modules"]:
             hits = [

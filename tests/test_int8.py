@@ -28,7 +28,11 @@ def test_symmetric_int8_roundtrip_and_validation():
         quantize(torch.tensor([[float("nan")]]))
     with pytest.raises(ValueError, match="supports only"):
         compile_preset(
-            {"quantization": "cpu_int8_weight_only", "target_modules": ["c_proj"]}
+            {
+                "trainer": "cpu_reference",
+                "quantization": "cpu_int8_weight_only",
+                "target_modules": ["c_proj"],
+            }
         )
     with pytest.raises(ValueError, match="quantization"):
         compile_preset({"quantization": "int4"})
@@ -41,6 +45,7 @@ def test_real_int8_training_and_exact_checkpoint_resume(tmp_path):
     fixture(base)
     preset = compile_preset(
         {
+            "trainer": "cpu_reference",
             "quantization": "cpu_int8_weight_only",
             "steps": 2,
             "save_steps": 1,

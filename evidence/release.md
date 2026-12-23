@@ -1,4 +1,6 @@
-# Release verification, 23 December 2026
+# Release verification · 0.1.0 · 23 December 2026
+
+This is the historical CPU release. See [Unsloth release verification](unsloth.md) for 0.2.0.
 
 The build was exercised on macOS arm64 using Python 3.12.13 and uv 0.14.0. All model checks used local, generated tiny fixtures. The project runs without Node.js, a separate database, a job broker or a frontend build pipeline. Python Playwright and a disposable Chromium installation were used only for verification. Torch initialization and loopback binding required approval outside the development sandbox.
 
