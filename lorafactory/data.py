@@ -1,11 +1,11 @@
 """Preview the exact loss mask used by the bundled causal language trainer."""
 
 import json
-import os
 import subprocess
 import sys
 
 from .factory import _resolve
+from .runtimes import _environment
 
 ACTIONS = {"data_tokens": "read"}
 
@@ -35,11 +35,10 @@ def handle(store, action, p):
                 "max_length": int(p.get("max_length", 64)),
             }
         ),
-        text=True,
+        encoding="utf-8",
         capture_output=True,
         timeout=90,
-        env={k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR")}
-        | {"HF_HUB_OFFLINE": "1", "HF_HOME": str(store.root / "hub")},
+        env=_environment(store.root),
     )
     if proc.returncode:
         raise ValueError(

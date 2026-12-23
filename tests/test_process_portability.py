@@ -30,6 +30,31 @@ def test_owner_blocks_a_second_process_and_releases(tmp_path):
     assert released.returncode == 0, released.stderr
 
 
+def test_tokenizer_preserves_host_settings_in_offline_process(tmp_path, monkeypatch):
+    from lorafactory import data
+
+    store = SimpleNamespace(
+        root=tmp_path,
+        get=lambda *_: {"train": [{"prompt": "one", "completion": "yes"}]},
+    )
+    monkeypatch.setattr(data, "_resolve", lambda *_: (None, tmp_path))
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    monkeypatch.setenv("WINDIR", r"C:\Windows")
+    monkeypatch.setenv("UNRELATED_PRIVATE_VALUE", "private")
+    captured = {}
+
+    def inspect_environment(*_, **kwargs):
+        captured.update(kwargs["env"])
+        return SimpleNamespace(returncode=0, stdout="{}")
+
+    monkeypatch.setattr(data.subprocess, "run", inspect_environment)
+    data.handle(store, "data_tokens", {"data_id": "rows", "base_id": "model"})
+    assert captured["SYSTEMROOT"] == captured["WINDIR"] == r"C:\Windows"
+    assert captured["HF_HUB_OFFLINE"] == "1"
+    assert captured["HF_HOME"].startswith(str(tmp_path))
+    assert "UNRELATED_PRIVATE_VALUE" not in captured
+
+
 def test_windows_owner_locks_same_byte_and_releases(tmp_path, monkeypatch):
     calls = []
     held = set()
