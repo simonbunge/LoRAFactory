@@ -35,11 +35,12 @@ jobs:
         run: uv run --locked python -m pytest -q --tb=short
       - name: Check HTTP, queue and MCP entry points
         run: uv run --locked python scripts/check_transport.py
-      - name: Check the browser UI and bundled assets
-        run: |
-          uv run --locked python -m playwright install --only-shell chromium
-          uv run --locked python tests/browser_assets_check.py
-          uv run --locked python tests/browser_app_check.py
+      - name: Install the matching Chromium shell
+        run: uv run --locked python -m playwright install --only-shell chromium
+      - name: Check the bundled assets and render Perspective
+        run: uv run --locked python tests/browser_assets_check.py
+      - name: Check the browser UI and trainer selection
+        run: uv run --locked python tests/browser_app_check.py
       - name: Run real local CPU fixtures and the full suite
         run: uv run --locked --extra ml python -m pytest --with-ml -q --tb=short
       - name: Package the application

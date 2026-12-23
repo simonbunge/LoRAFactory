@@ -8,7 +8,7 @@ dependencies = ["fastapi>=0.120", "uvicorn>=0.34", "apscheduler>=3.11,<4", "mcp>
 ml = ["torch>=2.7", "transformers>=4.56,<5", "peft>=0.17,<0.19", "accelerate", "numpy", "safetensors", "datasets>=3,<5"]
 
 [dependency-groups]
-dev = ["numpy", "safetensors", "pytest", "playwright", "ruff"]
+dev = ["numpy", "safetensors", "pytest", "playwright==1.63.0", "ruff"]
 
 [project.scripts]
 lorafactory = "lorafactory.main:main"

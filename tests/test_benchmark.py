@@ -531,12 +531,16 @@ def test_performance_warmup_excluded_from_token_throughput(tmp_path, monkeypatch
             "active_adapter": None,
         },
     )
+    # Warm-up takes 5 seconds. Only the following quarter-second counts.
+    clock = iter([0.0, 5.0, 10.0, 10.25, 10.25])
+    monkeypatch.setattr(benchmark, "perf_counter", lambda: next(clock))
     job = claim(store)
     child(store, job["id"], job["attempt"])
     assert store.job(job["id"])["status"] == "succeeded"
     score = store.list("benchmark_score_pass")[0]["score"]
     assert score["expected"] == 1 and score["performance"]["output_tokens"] == 2
-    assert score["performance"]["aggregate_output_tokens_per_second"] > 0
+    assert score["performance"]["window_seconds"] == 0.25
+    assert score["performance"]["aggregate_output_tokens_per_second"] == 8
     assert score["performance"]["first_token_latency"] is None
 
 

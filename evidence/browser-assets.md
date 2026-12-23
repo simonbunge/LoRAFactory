@@ -8,10 +8,10 @@ uv run --locked --extra ml python -m pytest -q tests/test_vendor_assets.py
 
 ## Browser checks
 
-Playwright and its Chromium browser are development dependencies. With network access available for the first installation, install its matching browser with the following command. If a compatible Chromium executable is already available, set `LORAFACTORY_TEST_CHROMIUM` to its path before running the checks. Leave the variable unset to use the Playwright-managed browser.
+The development environment pins Playwright 1.63.0 and uses its matching Chromium 153 headless shell on all hosts. The Perspective test crashed the Chromium 161 headless renderer supplied with Playwright 1.66.1 on both Linux and macOS. Retest rendering before upgrading the browser automation dependency. With network access available for the first installation, install its matching browser with the following command. If a compatible Chromium executable is already available, set `LORAFACTORY_TEST_CHROMIUM` to its path before running the checks. Leave the variable unset to use the Playwright-managed browser.
 
 ```sh
-uv run --locked --extra ml python -m playwright install chromium
+uv run --locked --extra ml python -m playwright install --only-shell chromium
 ```
 
 Run the asset and application navigation checks from the project root.

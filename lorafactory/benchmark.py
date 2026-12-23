@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import math
-import time
+from time import perf_counter
 from typing import Any
 
 
@@ -1267,7 +1267,7 @@ def execute(store, action, p, job_id):
                 index / len(workload["cases"]),
                 f"Executing case {index + 1}/{len(workload['cases'])}",
             )
-            started = time.monotonic()
+            started = perf_counter()
             phase = case.get("phase", "measured")
             if phase == "measured" and measurement_start is None:
                 measurement_start = started
@@ -1300,7 +1300,7 @@ def execute(store, action, p, job_id):
                             "output": agent["output"],
                             "trace": agent["trace"],
                             "reason": agent.get("reason"),
-                            "elapsed_seconds": time.monotonic() - started,
+                            "elapsed_seconds": perf_counter() - started,
                         }
                     )
                 else:
@@ -1323,7 +1323,7 @@ def execute(store, action, p, job_id):
                             "output": output["text"],
                             "input_tokens": output.get("input_tokens"),
                             "output_tokens": len(output.get("output_ids", [])),
-                            "elapsed_seconds": time.monotonic() - started,
+                            "elapsed_seconds": perf_counter() - started,
                         }
                     )
             except __import__("subprocess").TimeoutExpired:
@@ -1332,11 +1332,11 @@ def execute(store, action, p, job_id):
                         "case_id": case["id"],
                         "phase": phase,
                         "status": "timeout",
-                        "elapsed_seconds": time.monotonic() - started,
+                        "elapsed_seconds": perf_counter() - started,
                     }
                 )
             if phase == "measured":
-                measurement_end = time.monotonic()
+                measurement_end = perf_counter()
     finally:
         if endpoint_process:
             endpoint_process.terminate()

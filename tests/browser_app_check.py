@@ -330,9 +330,10 @@ def main():
                         installation.get_by_role(
                             "option", name="Unsloth MLX fixture · 2026.12.14 · verified"
                         ).wait_for(state="attached")
-                        assert installation.get_by_role(
+                        failed_option = installation.get_by_role(
                             "option", name="Failed fixture · 2026.12.14 · failed"
-                        ).is_disabled()
+                        )
+                        expect(failed_option).to_have_js_property("disabled", True)
                         installation.select_option("mlx-fixture")
                         factory_form.get_by_role("button", name="Preview jobs").click()
                         page.get_by_text("Verified installation mlx-fixture").wait_for()
