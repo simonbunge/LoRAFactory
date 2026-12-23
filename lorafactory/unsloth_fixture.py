@@ -5,7 +5,26 @@ small enough to exercise real training without using personal model caches or
 downloading pretrained weights.
 """
 
+import math
 from pathlib import Path
+
+
+def check_training(training, device, installation_id):
+    """Validate the trainer and the independent PEFT evidence in any smoke test."""
+    if training.get("backend") != f"unsloth-{device}":
+        raise ValueError("Wrong training backend")
+    if training.get("trainer_installation_id") != installation_id:
+        raise ValueError("Wrong trainer installation")
+    check = training.get("load_check") or {}
+    delta = check.get("logit_max_abs_delta")
+    if not (
+        check.get("loaded") is True
+        and check.get("native_checkpoint_match") is True
+        and type(delta) in (int, float)
+        and math.isfinite(delta)
+        and delta > 0
+    ):
+        raise ValueError("Native checkpoint or PEFT verification failed")
 
 
 def create_llama_fixture(output, seed=31):

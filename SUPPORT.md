@@ -1,10 +1,10 @@
 # Verified scope and remaining gaps
 
-LoRAFactory 0.2.0 defaults to Unsloth. See [real Apple Silicon verification](evidence/unsloth.md) and the [trainer implementation](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026). The acceptance fixtures cover the numbered scenarios within the boundaries below. Full product coverage remains open.
+LoRAFactory 0.2.1 defaults to Unsloth. See the [shared hardware test](TRAINER-CHECK.md), [real Apple Silicon verification](evidence/unsloth.md) and the [trainer implementation](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026). The acceptance fixtures cover the numbered scenarios within the boundaries below. Full product coverage remains open.
 
 | Area | Exercised | Remaining limits |
 |---|---|---|
-| Host | macOS 27.3 arm64, Apple M1 Max, Python 3.12.13, SQLite WAL, one owner and supervised POSIX process groups | Linux CUDA package resolution only, physical NVIDIA hardware unverified, Windows unsupported. One local compute job plus two transfer slots. No adaptive accelerator reservations. |
+| Host | macOS 27.3 arm64, Apple M1 Max, Python 3.12.13, SQLite WAL, one owner. [Automated host checks](.github/workflows/verify.yml) cover Linux, macOS and Windows. The supervisor uses POSIX process groups or a Windows process tree. | Linux and Windows x86-64 CUDA packages resolved. Physical NVIDIA training unverified. One local compute job plus two transfer slots. No adaptive accelerator reservations. |
 | Distribution | Locked uv project, installed wheel, loopback service, disposable Chromium, packaged Vue, PrimeVue and Perspective | No testing in other browsers. No migrations from earlier releases exist. The offline interface requires installed dependencies. |
 | Catalogue | Copied and linked replicas, manifests, partial copies, lineage, two concurrent simulated download processes | Hashing large inputs during preview can occupy an API thread. No full external cache reconciliation or complete resumable range-transfer manager. |
 | Hub and discovery | Simulated revision, gating, partial inventory, reviewer failure, overlapping watches, cursor recovery, classification and conditional publication | Live Hub and gated accounts unverified. Offset pages can shift between requests. No general subscription connector, new-repository creation, automated licence adjudication or complete remote file comparison. |

@@ -1,11 +1,12 @@
 """Exercise packaged browser assets without a network or a personal browser.
 
-Run separately with `.venv/bin/python tests/browser_assets_check.py`. The browser
+Run with `uv run --locked --extra ml python tests/browser_assets_check.py`. The browser
 fixture uses synthetic observations solely to test presentation and is never
 written to the application database.
 """
 
 import os
+import shutil
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -43,7 +44,9 @@ class QuietHandler(SimpleHTTPRequestHandler):
 def main():
     with TemporaryDirectory(prefix="lorafactory-assets-") as temp:
         root = Path(temp)
-        (root / "static").symlink_to(STATIC, target_is_directory=True)
+        # A copied asset tree works on all supported hosts without requiring
+        # permission to create directory symlinks (notably on Windows).
+        shutil.copytree(STATIC, root / "static")
         (root / "index.html").write_text(HTML, encoding="utf-8")
         server = ThreadingHTTPServer(
             ("127.0.0.1", 0), partial(QuietHandler, directory=temp)

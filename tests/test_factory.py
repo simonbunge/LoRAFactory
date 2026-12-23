@@ -62,7 +62,9 @@ def test_factory_preview_is_pure_and_requires_missing_discriminator(environment)
     assert store.list("specialist") == []
 
 
-def test_batch_plan_and_stale_digest(environment):
+def test_batch_plan_and_stale_digest(environment, monkeypatch):
+    # The plan is inspected and queued only. No ML environment is required here.
+    monkeypatch.setattr("lorafactory.presets.version", lambda name: "fixture")
     store, ds, base = environment
     params = {"dataset_id": ds["id"]}
     inspect = handle(store, "data_inspect", params)
@@ -88,7 +90,11 @@ def test_batch_plan_and_stale_digest(environment):
         handle(
             store,
             "factory_launch",
-            {**params, "preset": {"steps": 2}, "expected_digest": plan["digest"]},
+            {
+                **params,
+                "preset": {"trainer": "cpu_reference", "steps": 2},
+                "expected_digest": plan["digest"],
+            },
         )
     launched = handle(
         store, "factory_launch", {**params, "expected_digest": plan["digest"]}
@@ -222,7 +228,8 @@ def test_teacher_truncation_requires_explicit_choice(monkeypatch, tmp_path):
     assert selected["rows"][0]["teacher_truncated"] is True
 
 
-def test_seed_grid_and_kit_permission(environment):
+def test_seed_grid_and_kit_permission(environment, monkeypatch):
+    monkeypatch.setattr("lorafactory.presets.version", lambda name: "fixture")
     s, ds, base = environment
     p = {"dataset_id": ds["id"]}
     data = s.call(

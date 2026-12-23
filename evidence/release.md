@@ -1,30 +1,29 @@
-# Release verification · 0.1.0 · 23 December 2026
+# Application verification · 0.2.1 · 23 December 2026
 
-This is the historical CPU release. See [Unsloth release verification](unsloth.md) for 0.2.0.
+These results cover the application, CPU reference fixtures and distribution. See [Unsloth verification](unsloth.md) for accelerator training. All model tests used generated local fixtures. The local host was macOS 27.3 arm64 with Python 3.12.13 and uv 0.14.0.
 
-The build was exercised on macOS arm64 using Python 3.12.13 and uv 0.14.0. All model checks used local, generated tiny fixtures. The project runs without Node.js, a separate database, a job broker or a frontend build pipeline. Python Playwright and a disposable Chromium installation were used only for verification. Torch initialization and loopback binding required approval outside the development sandbox.
+## Application and CPU tests
 
-## Core and numerical tests
+Run each command from the project root. Use a separate environment from a running service because uv synchronises the selected extras.
 
 ```sh
-export UV_CACHE_DIR="$PWD/.uv-cache"
-uv sync --locked --offline --extra ml
-.venv/bin/python -m pytest -q --tb=short
-LF_TEST_ML=1 OMP_NUM_THREADS=1 HF_HUB_OFFLINE=1 .venv/bin/python -m pytest -q --tb=short
-.venv/bin/python scripts/check_recovery.py
+uv run --locked python -m pytest -q
+uv run --locked python scripts/check_transport.py
+uv run --locked --extra ml python -m pytest --with-ml -q
+uv run --locked --extra ml python scripts/check_recovery.py
 ```
 
-The fast suite passed 54 tests. The full suite passed 60 in 31.46 seconds with four warnings. Starlette warned about its HTTP test client dependency. PEFT adjusted the expected Conv1D fan-in orientation in three tests. The validation test selected the lowest measured checkpoint loss and checked that a failed follow-on discriminator preparation left the source adapter usable.
+A fresh lightweight install passed 126 tests. The full suite passed 138 tests, including real model, conversion, adapter and validation checks. The warnings concerned the Starlette test client and PEFT's handling of GPT-2 Conv1D orientation. The recovery regression compared losses and adapter weights after resuming. A second run interrupted a supervised CPU job and completed the remaining work from a checkpoint. This exact replay check is specific to the CPU reference trainer.
 
-Recovery produced two independent adapters from one specialist, resumed at step two and matched all four losses and adapter weights byte for byte. A second run cancelled an actual supervised job after checkpoint five and completed all 100 steps using exact recovery. The concurrency test ran simultaneous acquisition processes with a simulated provider. The worker tests used two separately authenticated local clients, separate roots and real SQLite state.
+The [host workflow](../.github/workflows/verify.yml) runs the two test suites, live transport and browser checks, and wheel packaging on Linux, macOS and Windows. The [browser instructions](browser-assets.md) also describe a separate comparison check using a scored fixture.
 
 ## Real comparison
 
 Run these only in a fresh disposable fixture folder. The second script explicitly removes the synthetic training file and prepared slice in that fixture to verify the retained kit.
 
 ```sh
-.venv/bin/python scripts/check_three_methods.py .local/release-fixture
-.venv/bin/python scripts/check_trans_reuse.py .local/release-fixture
+uv run --locked --extra ml python scripts/check_three_methods.py .local/release-fixture
+uv run --locked --extra ml python scripts/check_trans_reuse.py .local/release-fixture
 ```
 
 [Three-method evidence](three-methods.json) contains the plan and measured report. Twelve successful trials produced nine matched candidate/control pairs. The three repetitions each have one target control and three candidates. [Reuse evidence](trans-reuse.json) records two target adapters after removing the original task inputs, one kit preparation, a paused budget shortfall and an unchanged cached stage on resume. Only the local absolute test root has been replaced in these evidence files.
@@ -34,18 +33,10 @@ The random-model test explicitly used a discriminator threshold of 0.00001 and a
 ## Distribution
 
 ```sh
-export UV_CACHE_DIR="$PWD/.uv-cache"
-uv build --wheel --offline
-uv venv .local/clean
-uv pip install --python .local/clean/bin/python dist/lorafactory-0.1.0-py3-none-any.whl playwright
-# Following a rebuild, refresh the wheel in the same clean environment
-uv pip install --python .local/clean/bin/python --offline --no-deps --reinstall dist/*.whl
-.local/clean/bin/python -I scripts/check_transport.py
+uv build --wheel
 ```
 
-The wheel SHA-256 was `5c827f3c296eeb1aeaf40674301ebc5873e7cce8ea1540faff0dd4a66cee7e57`. The clean environment omitted ML extras. The installed CLI and stdio bridge ran from a temporary directory and a submitted MCP worker probe completed after the bridge disconnected. The owner HTTP session saw the same job. No external provider was involved.
-
-[Browser commands](browser-assets.md) were also run with `.local/clean/bin/python -I` against the installed wheel. Vendor integrity, navigation, method selection, actual matched comparison, rendered weighted task success, MCP preview agreement and saved chart restoration passed. All external browser requests were blocked and no such request was observed. The chart check compared Perspective's displayed group values with server ratios. Unequal denominators and percentiles were tested separately in tests/test_analysis.py.
+The built wheel contained 997 application files, all byte-identical to their sources. In a separate environment, the installed wheel passed the authenticated HTTP and stdio check, offline browser asset and navigation checks, real MLX training and browser submission. The MCP worker probe completed after the bridge disconnected. The owner HTTP session saw the same job.
 
 ## Interpretation
 

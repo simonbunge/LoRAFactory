@@ -17,6 +17,25 @@ from pathlib import Path
 from .benchmark import score_case, score_results
 from .store import encode
 
+VENV_PYTHON = Path("Scripts/python.exe" if os.name == "nt" else "bin/python")
+VENV_SITE = (
+    Path("Lib/site-packages")
+    if os.name == "nt"
+    else Path(
+        f"lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
+    )
+)
+
+
+def _platform_environment():
+    """Retain just the OS settings needed to start tools in a private environment."""
+    return {
+        k: os.environ[k]
+        for k in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "COMSPEC", "PATHEXT")
+        if k in os.environ
+    }
+
+
 ACTIONS = {
     "runtime_recipes": "read",
     "runtime_preview": "read",
@@ -84,6 +103,11 @@ TRAINER_PINS = {
 }
 
 
+def recovery_modes(device):
+    """Capabilities of each connector, independent of the host reading a saved job."""
+    return {"mlx": ["warm_start", "restart"], "cuda": ["restart"]}[device]
+
+
 def _file_hash(path):
     try:
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -96,7 +120,10 @@ def trainer_recipe(device):
     if device not in TRAINER_PINS:
         raise ValueError("Unknown trainer device")
     system, machine = platform.system(), platform.machine().lower()
+    packages = TRAINER_PINS[device].copy()
+    wheel_sources = []
     if device == "mlx":
+        label = "Apple Silicon · MLX"
         compatible = system == "Darwin" and machine in ("arm64", "aarch64")
         os_version = platform.mac_ver()[0]
         try:
@@ -105,8 +132,30 @@ def trainer_recipe(device):
             compatible = False
         reason = None if compatible else "Requires macOS 15 or later on Apple Silicon"
     else:
-        compatible = system == "Linux" and machine in ("x86_64", "amd64")
-        reason = None if compatible else "Requires Linux x86_64 with an NVIDIA CUDA GPU"
+        label = "NVIDIA · CUDA"
+        compatible = system in ("Linux", "Windows") and machine in ("x86_64", "amd64")
+        reason = (
+            None
+            if compatible
+            else "Requires x86-64 Linux or Windows with an NVIDIA CUDA GPU"
+        )
+        if system == "Windows":
+            # The default Windows torch wheel has no CUDA support. Restrict
+            # the additional wheel sources to these two pinned distributions.
+            packages = [
+                p + "+cu130" if p.startswith("torch==") else p for p in packages
+            ]
+            packages.extend(
+                ["torchvision==0.29.1+cu130", "triton-windows==3.9.0.post30"]
+            )
+            for project in ("torch", "torchvision"):
+                wheel_sources.extend(
+                    [
+                        "--find-links",
+                        f"https://download.pytorch.org/whl/cu130/{project}/",
+                    ]
+                )
+    python = Path("env") / VENV_PYTHON
     path = Path(__file__).parent
     wrappers = {
         name: _file_hash(path / name)
@@ -123,23 +172,34 @@ def trainer_recipe(device):
     }
     return dict(
         id=f"unsloth-{device}",
-        name=f"Unsloth {'Apple Silicon MLX' if device == 'mlx' else 'NVIDIA CUDA'}",
+        name="Unsloth " + label.replace(" · ", " "),
         version="2026.12.14",
         role="trainer",
         device=device,
+        device_label=label,
+        recovery_modes=recovery_modes(device),
         supported=compatible,
         reason=reason,
         python=sys.version,
         platform=platform.platform(),
-        packages=TRAINER_PINS[device],
+        packages=packages,
+        wheel_sources=wheel_sources,
         wrapper_hashes=wrappers,
-        isolation="Separate uv environment on this host with filesystem access. Installation contacts PyPI. Model operations use offline caches.",
+        isolation=(
+            "Separate uv environment on this host with filesystem access. "
+            + (
+                "Installation contacts PyPI and the listed PyTorch wheel directories. "
+                if wheel_sources
+                else "Installation contacts PyPI. "
+            )
+            + "Model operations use offline caches."
+        ),
         source="https://pypi.org/project/unsloth/2026.12.14/",
         commands=[
             f"uv venv --offline --no-project --python {sys.executable} env",
-            "uv pip install --python env/bin/python " + " ".join(TRAINER_PINS[device]),
-            f"env/bin/python -I -u unsloth_{device}.py --probe",
-            "env/bin/python -I -u unsloth_runner.py <fixture>/unsloth.json",
+            f"uv pip install --python {python} " + " ".join(wheel_sources + packages),
+            f"{python} -I -u unsloth_{device}.py --probe",
+            f"{python} -I -u unsloth_runner.py <fixture>/unsloth.json",
             f"{sys.executable} -m lorafactory.verify_peft <fixture>/train.json",
         ],
         steps=[
@@ -157,8 +217,32 @@ def trainer_recipe(device):
     )
 
 
+def trainer_recipes():
+    return [trainer_recipe(device) for device in TRAINER_PINS]
+
+
+def select_trainer_recipe(device="auto"):
+    """Resolve a host-compatible recipe. Only its training probe can verify a GPU."""
+    if device != "auto":
+        if device not in TRAINER_PINS:
+            raise ValueError(f"Unknown training device {device!r}")
+        selected = trainer_recipe(device)
+        if not selected["supported"]:
+            raise ValueError(f"{selected['id']} unavailable. {selected['reason']}")
+        return selected
+    offered = trainer_recipes()
+    matches = [r for r in offered if r["supported"]]
+    if not matches:
+        reasons = ". ".join(f"{r['id']} — {r['reason']}" for r in offered)
+        raise ValueError(f"No compatible Unsloth trainer on this host. {reasons}")
+    if len(matches) != 1:
+        choices = ", ".join(r["device"] for r in matches)
+        raise ValueError(f"Select a training device explicitly from {choices}")
+    return matches[0]
+
+
 def recipes():
-    return [recipe(), trainer_recipe("mlx"), trainer_recipe("cuda")]
+    return [recipe(), *trainer_recipes()]
 
 
 def _recipe(recipe_id):
@@ -175,12 +259,7 @@ def recipe_digest(value):
 def _inventory(python):
     """Read the isolated environment without executing its Python or any package code."""
     env = python.parent.parent
-    site = (
-        env
-        / "lib"
-        / f"python{sys.version_info.major}.{sys.version_info.minor}"
-        / "site-packages"
-    )
+    site = env / VENV_SITE
     if not site.is_dir():
         raise ValueError("Missing trainer environment or incompatible Python")
     versions = {}
@@ -241,12 +320,21 @@ def trainer_installation(store, installation_id, device):
         raise ValueError(current["reason"])
     if expected != current or not all(current["wrapper_hashes"].values()):
         raise ValueError("Trainer recipe or launcher changed; reinstall or reverify")
-    python = store.root / "installations" / item["id"] / "env" / "bin" / "python"
+    python = store.root / "installations" / item["id"] / "env" / VENV_PYTHON
     if not python.is_file():
         raise ValueError("Trainer Python is unavailable")
     inventory = _inventory(python)
     if inventory != item.get("inventory"):
         raise ValueError("Trainer environment changed since verification; reverify")
+    probe = item["probes"][-1]["result"]
+    if device == "cuda":
+        visibility = probe.get("cuda_visible_devices_digest")
+        if visibility is None:
+            raise ValueError("CUDA device visibility has not been verified; reverify")
+        if visibility != _cuda_visibility_digest(os.environ):
+            raise ValueError(
+                "CUDA device visibility changed since verification; reverify"
+            )
     return dict(
         id=item["id"],
         python=str(python.absolute()),
@@ -256,8 +344,15 @@ def trainer_installation(store, installation_id, device):
         fingerprint=inventory["fingerprint"],
         probe={
             k: v
-            for k, v in item["probes"][-1]["result"].items()
-            if k in ("device", "name", "bfloat16", "cuda_version")
+            for k, v in probe.items()
+            if k
+            in (
+                "device",
+                "name",
+                "bfloat16",
+                "cuda_version",
+                "cuda_visible_devices_digest",
+            )
         },
     )
 
@@ -294,12 +389,12 @@ def invoke(root, r, inputs):
     if hashlib.sha256((root / "scorer.py").read_bytes()).hexdigest() != r["sha256"]:
         raise ValueError("Installed scorer changed")
     proc = subprocess.run(
-        [root / "env/bin/python", "-I", "scorer.py"],
+        [root / "env" / VENV_PYTHON, "-I", "scorer.py"],
         cwd=root,
         input=encode(inputs),
         capture_output=True,
         text=True,
-        env={},
+        env=_platform_environment(),
         timeout=30,
     )
     if proc.returncode:
@@ -307,9 +402,17 @@ def invoke(root, r, inputs):
     return json.loads(proc.stdout)
 
 
+def _cuda_visibility_digest(env):
+    """Bind the CUDA visibility setting without storing device identifiers."""
+    value = env.get("CUDA_VISIBLE_DEVICES")
+    payload = b"unset" if value is None else b"set\0" + value.encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 def _environment(root):
     """Keep library caches and any home-relative state in the installation."""
     env = {
+        **_platform_environment(),
         "PATH": os.environ.get("PATH", ""),
         "HOME": str(root / "home"),
         "XDG_CACHE_HOME": str(root / ".cache"),
@@ -324,6 +427,15 @@ def _environment(root):
         "OMP_NUM_THREADS": "1",
         "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR", str(root / ".uv-cache")),
     }
+    if "CUDA_VISIBLE_DEVICES" in os.environ:
+        env["CUDA_VISIBLE_DEVICES"] = os.environ["CUDA_VISIBLE_DEVICES"]
+    if os.name == "nt":
+        env.update(
+            USERPROFILE=env["HOME"],
+            LOCALAPPDATA=env["XDG_CACHE_HOME"],
+            APPDATA=env["XDG_CACHE_HOME"],
+            PYTHONUTF8="1",
+        )
     return env
 
 
@@ -360,7 +472,8 @@ def _install_trainer(root, r, uv, log):
             "pip",
             "install",
             "--python",
-            str(root / "env" / "bin" / "python"),
+            str(root / "env" / VENV_PYTHON),
+            *r.get("wheel_sources", []),
             *r["packages"],
         ],
         cwd=root,
@@ -412,7 +525,7 @@ def _probe_trainer(root, r, log):
     wrapper = Path(__file__).parent / f"unsloth_{r['device']}.py"
     if not all(r["wrapper_hashes"].values()):
         raise ValueError("Trainer launcher is missing")
-    python = root / "env" / "bin" / "python"
+    python = root / "env" / VENV_PYTHON
     if not python.is_file():
         raise ValueError("Trainer Python is unavailable")
     for pin in r["packages"]:
@@ -426,10 +539,11 @@ def _probe_trainer(root, r, log):
                 raise ValueError(f"Installed package does not match {pin}")
 
     check_pins(_inventory(python))
+    env = _environment(root)
     stdout = _run_checked(
         [str(python), "-I", "-u", str(wrapper), "--probe"],
         cwd=root,
-        env=_environment(root),
+        env=env,
         timeout=120,
         log=log,
     )
@@ -440,6 +554,12 @@ def _probe_trainer(root, r, log):
     if result.get("device") != r["device"]:
         raise ValueError(f"Trainer probe did not verify the {r['device']} device")
     result["training"] = _training_probe(root, python, r["device"], log)
+    if r["device"] == "cuda":
+        if _cuda_visibility_digest(env) != _cuda_visibility_digest(os.environ):
+            raise ValueError(
+                "CUDA device visibility changed during verification; retry"
+            )
+        result["cuda_visible_devices_digest"] = _cuda_visibility_digest(env)
     # Imports can update files such as bytecode or wheel metadata. Freeze the
     # inventory after the actual device and import probe has completed.
     after = _inventory(python)
@@ -495,6 +615,7 @@ def execute(store, action, p, job_id):
                     ],
                     cwd=root,
                     env={
+                        **_platform_environment(),
                         "PATH": os.environ["PATH"],
                         "UV_CACHE_DIR": str(root / ".cache"),
                     },

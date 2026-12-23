@@ -2,8 +2,9 @@
 
 import json
 import math
-import platform
 from importlib.metadata import PackageNotFoundError, version
+
+from . import runtimes
 
 CPU = dict(
     trainer="cpu_reference",
@@ -33,7 +34,7 @@ UNSLOTH = dict(
     trainer="unsloth",
     installation_id=None,
     target_modules=["q_proj", "v_proj"],
-    device="mlx" if platform.system() == "Darwin" else "cuda",
+    device=None,
     dtype="float16",
     learning_rate=0.0002,
     max_length=512,
@@ -89,8 +90,15 @@ def compile_preset(supplied):
     if config["selection"] not in ("final", "best_validation"):
         raise ValueError("Choose final or best_validation")
     if trainer == "unsloth":
-        if config["device"] not in ("mlx", "cuda"):
-            raise ValueError("Unsloth requires device=mlx or cuda")
+        if "device" not in supplied:
+            config["device"] = runtimes.select_trainer_recipe()["device"]
+        if (
+            not isinstance(config["device"], str)
+            or config["device"] not in runtimes.TRAINER_PINS
+        ):
+            raise ValueError(
+                "Select a training device from " + ", ".join(runtimes.TRAINER_PINS)
+            )
         if config["installation_id"] is not None and not isinstance(
             config["installation_id"], str
         ):
@@ -195,9 +203,7 @@ def inspect_target(path, config, reasons):
         details.update(
             backend=f"unsloth-{config['device']}",
             export="peft",
-            recovery=["warm_start", "restart"]
-            if config["device"] == "mlx"
-            else ["restart"],
+            recovery=runtimes.recovery_modes(config["device"]),
             quantization="none"
             if config["quantization"] == "none"
             else (

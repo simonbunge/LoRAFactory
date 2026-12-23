@@ -1,10 +1,11 @@
 {
   "browser": "Chromium",
   "mcp_plan_match": true,
-  "digest": "fd58ef21bd9d364e831193ed87ff7e98533eb1806816d37c2579cdbe15ed8b75",
-  "job": "a3ed4a8bcf784587a1b89e0ebc95fe13",
+  "digest": "450b2762831c094b1ea0db2ec94807d09bf99dfa2684fa2c6c9acadf0dae3275",
+  "job": "047d318acffa435a96be7a6ce2f80a6b",
   "status": "succeeded",
   "backend": "unsloth-mlx",
+  "device": "mlx",
   "step": 1,
   "native_checkpoint_match": true,
   "logit_max_abs_delta": 0.0076904296875

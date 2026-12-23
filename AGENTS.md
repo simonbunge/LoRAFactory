@@ -2,6 +2,10 @@
 
 **Build the working application described in [LoRAFactory.md](LoRAFactory.md), version 1.2.** Deliver the source, usable web UI, MCP interface, packaged assets, automated tests and operating instructions. Continue through the full build. A plan, a scaffold, a mock dashboard or a successful first milestone is an intermediate result.
 
+## Cross-platform verification
+
+For a hardware test assignment, follow [TRAINER-CHECK.md](TRAINER-CHECK.md) and report the requested checks without starting a development task. Keep shared commands runnable on Linux, macOS and Windows. Derive accelerator selection and recovery options from the runtime recipes. A requested device must never silently fall back to a different one. Maintain the [cross-platform checks](.github/workflows/verify.yml) and distinguish host tests from physical training evidence.
+
 ## Start here
 
 1. Inspect the repository, its instructions, current changes and any existing implementation. Preserve unrelated changes. If the repository is empty, initialise the Python project here. Work directly in the target project.

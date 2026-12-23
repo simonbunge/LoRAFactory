@@ -41,7 +41,7 @@ def test_install_reprobe_drift_and_retire(tmp_path, monkeypatch):
     inventory = {"versions": {"unsloth": "1"}, "fingerprint": "a", "python": "3.12"}
 
     def install(root, recipe, uv, log):
-        python = root / "env" / "bin" / "python"
+        python = root / "env" / runtimes.VENV_PYTHON
         python.parent.mkdir(parents=True)
         python.touch()
 
@@ -56,7 +56,9 @@ def test_install_reprobe_drift_and_retire(tmp_path, monkeypatch):
     selected = runtimes.trainer_installation(store, item["id"], "mlx")
     assert selected["id"] == item["id"]
     assert selected["fingerprint"] == "a"
-    assert selected["python"].endswith("/env/bin/python")
+    assert selected["python"] == str(
+        tmp_path / "installations" / item["id"] / "env" / runtimes.VENV_PYTHON
+    )
     with pytest.raises(ValueError, match="does not match"):
         runtimes.trainer_installation(store, item["id"], "cuda")
     inventory["fingerprint"] = "changed"
@@ -74,7 +76,7 @@ def test_install_reprobe_drift_and_retire(tmp_path, monkeypatch):
 
 def test_probe_checks_pins_device_and_isolated_environment(tmp_path, monkeypatch):
     recipe = fake_recipe("mlx")
-    python = tmp_path / "env" / "bin" / "python"
+    python = tmp_path / "env" / runtimes.VENV_PYTHON
     python.parent.mkdir(parents=True)
     python.touch()
     monkeypatch.setattr(
@@ -105,19 +107,12 @@ def test_probe_checks_pins_device_and_isolated_environment(tmp_path, monkeypatch
 
 
 def test_inventory_reads_metadata_without_invoking_trainer(tmp_path, monkeypatch):
-    import sys
-
     env = tmp_path / "env"
-    python = env / "bin" / "python"
+    python = env / runtimes.VENV_PYTHON
     python.parent.mkdir(parents=True)
     python.write_bytes(b"not executable")
     (env / "pyvenv.cfg").write_text("home = synthetic")
-    site = (
-        env
-        / "lib"
-        / f"python{sys.version_info.major}.{sys.version_info.minor}"
-        / "site-packages"
-    )
+    site = env / runtimes.VENV_SITE
     info = site / "example-1.0.dist-info"
     info.mkdir(parents=True)
     (info / "METADATA").write_text(

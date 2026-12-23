@@ -1,5 +1,6 @@
 """Verify paired trials with real offline CPU model and PEFT adapter inference."""
 
+import argparse
 import json
 import os
 import sys
@@ -11,6 +12,9 @@ from lorafactory.catalog import Catalog
 from lorafactory.runner import run_once
 from lorafactory.store import Store
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _benchmark_fixture import fixture_paths  # noqa: E402
+
 os.environ.update(
     HF_HUB_OFFLINE="1",
     TRANSFORMERS_OFFLINE="1",
@@ -18,11 +22,35 @@ os.environ.update(
     OPENBLAS_NUM_THREADS="1",
     TOKENIZERS_PARALLELISM="false",
 )
-base_path = Path(sys.argv[1])
-adapter_path = Path(sys.argv[2])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("base", nargs="?", help="Local base model directory")
+parser.add_argument("adapter", nargs="?", help="Local PEFT adapter directory")
+parser.add_argument("workspace", nargs="?", help="Optional persistent workspace")
+parser.add_argument("--fixture", help="Three-method fixture evidence JSON")
+parser.add_argument(
+    "--engine",
+    default=os.environ.get("LORAFACTORY_SMOKE_ENGINE", "transformers-local"),
+    help="Benchmark engine ID",
+)
+parser.add_argument(
+    "--repetitions",
+    type=int,
+    default=int(os.environ.get("LORAFACTORY_SMOKE_REPETITIONS", "3")),
+)
+args = parser.parse_args()
+if args.fixture:
+    if args.base or args.adapter or args.workspace:
+        parser.error("--fixture cannot be combined with positional arguments")
+    base_path, adapter_path = fixture_paths(args.fixture, include_adapter=True)
+else:
+    if not args.base or not args.adapter:
+        parser.error("supply BASE and ADAPTER, or --fixture")
+    base_path, adapter_path = Path(args.base), Path(args.adapter)
+if args.repetitions < 1:
+    parser.error("--repetitions must be positive")
 workspace = (
-    nullcontext(sys.argv[3])
-    if len(sys.argv) > 3
+    nullcontext(args.workspace)
+    if args.workspace
     else tempfile.TemporaryDirectory(prefix="lorafactory-paired-")
 )
 with workspace as tmp:
@@ -44,12 +72,10 @@ with workspace as tmp:
     )
     spec = {
         "bases": [{"id": base["id"]}],
-        "engines": [
-            {"id": os.environ.get("LORAFACTORY_SMOKE_ENGINE", "transformers-local")}
-        ],
+        "engines": [{"id": args.engine}],
         "workloads": [{"id": workload["id"]}],
         "adapters": [{"id": adapter["id"]}],
-        "repetitions": int(os.environ.get("LORAFACTORY_SMOKE_REPETITIONS", "3")),
+        "repetitions": args.repetitions,
     }
     before = store.call("benchmark_preview", spec)
     assert before["counts"]["excluded_cells"] == 1
@@ -58,9 +84,7 @@ with workspace as tmp:
         {
             "base_id": base["id"],
             "adapter_id": adapter["id"],
-            "engine_id": os.environ.get(
-                "LORAFACTORY_SMOKE_ENGINE", "transformers-local"
-            ),
+            "engine_id": args.engine,
         },
     )
     done = run_once(store)

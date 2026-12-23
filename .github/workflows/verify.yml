@@ -1,0 +1,46 @@
+name: Cross-platform checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Application and CPU regression on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      PYTHONUTF8: "1"
+      HF_HUB_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - run: uv python install 3.12
+      - name: Check the lightweight install and both trainer contracts
+        run: uv run --locked python -m pytest -q --tb=short
+      - name: Check HTTP, queue and MCP entry points
+        run: uv run --locked python scripts/check_transport.py
+      - name: Check the browser UI and bundled assets
+        run: |
+          uv run --locked python -m playwright install --only-shell chromium
+          uv run --locked python tests/browser_assets_check.py
+          uv run --locked python tests/browser_app_check.py
+      - name: Run real local CPU fixtures and the full suite
+        run: uv run --locked --extra ml python -m pytest --with-ml -q --tb=short
+      - name: Package the application
+        run: uv build --wheel

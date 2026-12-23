@@ -3,11 +3,12 @@
 import argparse
 import asyncio
 import contextlib
-import fcntl
+import errno
 import json
 import logging
 import os
 import secrets
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -25,16 +26,44 @@ from .store import Conflict, Store, redact
 
 STATIC = Path(__file__).parent / "static"
 log = logging.getLogger("lorafactory")
+_WINDOWS = sys.platform == "win32"
 
 
 @contextlib.contextmanager
 def owner(store):
-    with (store.root / ".owner").open("a") as f:
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise RuntimeError("Another scheduler owns this data directory")
-        yield
+    with (store.root / ".owner").open("a+b") as f:
+        if _WINDOWS:
+            import msvcrt
+
+            # All processes lock the same byte, including on a new workspace.
+            f.seek(0, os.SEEK_END)
+            if f.tell() == 0:
+                f.write(b"\0")
+                f.flush()
+            f.seek(0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as exc:
+                if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise RuntimeError(
+                        "Another scheduler owns this data directory"
+                    ) from exc
+                raise
+            try:
+                yield
+            finally:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError(
+                    "Another scheduler owns this data directory"
+                ) from exc
+            yield
 
 
 def dispatch(store, stop):

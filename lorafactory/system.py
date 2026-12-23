@@ -4,6 +4,7 @@ import platform
 import shutil
 import sys
 import time
+from importlib.metadata import version
 
 import psutil
 
@@ -89,7 +90,7 @@ def handle(store, action, p):
             cursor=cursor,
             data_dir=str(store.root),
             imports=str(store.imports),
-            version="0.1.0",
+            version=version("lorafactory"),
             records=records,
             workers=workers(store),
             jobs=store.jobs(),

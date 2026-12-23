@@ -1,5 +1,6 @@
 """Run a real tiny local model through the loopback read-only agent harness."""
 
+import argparse
 import os
 import sys
 import tempfile
@@ -9,6 +10,17 @@ from lorafactory.catalog import Catalog
 from lorafactory.runner import run_once
 from lorafactory.store import Store
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _benchmark_fixture import fixture_paths  # noqa: E402
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("base", nargs="?", help="Local base model directory")
+parser.add_argument("--fixture", help="Three-method fixture evidence JSON")
+args = parser.parse_args()
+if bool(args.base) == bool(args.fixture):
+    parser.error("supply BASE or --fixture")
+base_path = fixture_paths(args.fixture)[0] if args.fixture else Path(args.base)
+
 os.environ.update(
     OMP_NUM_THREADS="1",
     OPENBLAS_NUM_THREADS="1",
@@ -17,7 +29,7 @@ os.environ.update(
 )
 with tempfile.TemporaryDirectory(prefix="lorafactory-harness-") as tmp:
     store = Store(Path(tmp) / "data")
-    base = Catalog(store).import_local(sys.argv[1], "model")
+    base = Catalog(store).import_local(str(base_path), "model")
     workload = store.call(
         "benchmark_workload_create",
         {

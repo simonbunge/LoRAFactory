@@ -1,16 +1,10 @@
 {
-  "fixture": "random tiny local Llama, 2 layers, 128 hidden size, float16",
-  "runtime_installation": "96932092196c4b02a425e6e15190dd89",
-  "probe": {
-    "device": "mlx",
-    "name": "Apple M1 Max",
-    "training": {
-      "fixture": "random-llama",
-      "format": "peft",
-      "logit_max_abs_delta": 0.0333251953125,
-      "steps": 1
-    }
-  },
+  "status": "succeeded",
+  "device": "mlx",
+  "backend": "unsloth-mlx",
+  "requested_device": "mlx",
+  "platform": "macOS-27.3-arm64-arm-64bit",
+  "python": "3.12.13",
   "pins": [
     "unsloth==2026.12.14",
     "unsloth-zoo==2026.12.11",
@@ -23,14 +17,13 @@
     "datasets==4.8.5",
     "torch==2.14.1"
   ],
-  "training_rows": 9,
-  "validation_rows": 3,
+  "fixture": "random tiny local Llama, 2 layers, 128 hidden size, float16",
   "direct_sft": {
     "none": {
       "checkpoints": [
         {
           "step": 3,
-          "digest": "00468c9c4562bab2c29695bc1f0549d6fea2242dde230efcb0547a98ad8c5be6",
+          "digest": "50635b030cd5ae4f078523680be14663251aa47b2eec10fd238804e900bc7e93",
           "modes": [
             "warm_start",
             "restart"
@@ -38,7 +31,7 @@
         },
         {
           "step": 2,
-          "digest": "b768a6fbe70cc9705886aa4d8651452929e7ee29c60a924880786e797fe8b4eb",
+          "digest": "d41ef4dfbc11d54a380b1f8e49aca4df5e4bdbb5977c903a4096fcc5850256dd",
           "modes": [
             "warm_start",
             "restart"
@@ -46,22 +39,22 @@
         },
         {
           "step": 1,
-          "digest": "529d324aad53b2d9a467492515f4f3d0a119c8ab54316f759865b0bc1dc9628a",
+          "digest": "7be7b26058df5441c36962552a46f6b1991316d98a5d2276c05389478cb68f70",
           "modes": [
             "warm_start",
             "restart"
           ]
         }
       ],
-      "job_id": "6a2c363197904569ac91b3ff12ffa720",
-      "plan_digest": "5a819e8d76ad8fc7c7410486bcbcbd00e30d630a84f6948cc290141a92dd9923",
-      "adapter_id": "c038ece72024420d92c0b172c00af939",
+      "job_id": "ab7c0318ce2144f191806459a249be89",
+      "plan_digest": "aed350ca162f86e3193c1f2fe3c7004df905a52b94dcea4b9e7c6d1e2ea544eb",
+      "adapter_id": "2becaff583f54d92ac80ee09c3555e03",
       "training": {
         "backend": "unsloth-mlx",
-        "checkpoint": "<scratch>/data/training/6a2c363197904569ac91b3ff12ffa720/attempt-1/checkpoints/3-00468c9c4562bab2c29695bc1f0549d6fea2242dde230efcb0547a98ad8c5be6",
+        "checkpoint": "<scratch>/data/training/ab7c0318ce2144f191806459a249be89/attempt-1/checkpoints/3-50635b030cd5ae4f078523680be14663251aa47b2eec10fd238804e900bc7e93",
         "exact_resume_supported": false,
         "load_check": {
-          "active_adapter": "<scratch>/data/training/6a2c363197904569ac91b3ff12ffa720/attempt-1/adapter",
+          "active_adapter": "<scratch>/data/training/ab7c0318ce2144f191806459a249be89/attempt-1/adapter",
           "base_dtype": "float16",
           "device": "cpu",
           "format": "peft",
@@ -76,10 +69,10 @@
           4.763611793518066,
           4.758317947387695
         ],
-        "output": "<scratch>/data/training/6a2c363197904569ac91b3ff12ffa720/attempt-1/adapter",
+        "output": "<scratch>/data/training/ab7c0318ce2144f191806459a249be89/attempt-1/adapter",
         "selected_step": 3,
         "steps": 3,
-        "trainer_installation_id": "96932092196c4b02a425e6e15190dd89",
+        "trainer_installation_id": "33e2cc16af8a4203888ba3ab59cab3fc",
         "trainer_version": "2026.12.14",
         "validation": [
           {
@@ -105,7 +98,7 @@
       "checkpoints": [
         {
           "step": 3,
-          "digest": "2ee656897a9e1188ce43c86e4411f79f9eeab2da0dc0e27721b6780b103c3fcd",
+          "digest": "219029092de4a6b28eba229579abb2a0f43f43224d2926aca983319a31bdd937",
           "modes": [
             "warm_start",
             "restart"
@@ -113,7 +106,7 @@
         },
         {
           "step": 2,
-          "digest": "61f4bb3a89d40dede2368beff7a1dc40fef29777c88420f0893ee2396afe7bb7",
+          "digest": "ccf18c2f3b7ae9ea12ce0d59fddf5f374e666d98203de94e81a2b8d16fdbdcaf",
           "modes": [
             "warm_start",
             "restart"
@@ -121,22 +114,22 @@
         },
         {
           "step": 1,
-          "digest": "1e76ece093f659a38c29101f31c73de55ab45e6759b75f5100d3f5d339e651d3",
+          "digest": "08dcfb6f6adf54470a59ade932a84b22c1ae339a4ff05cb2fbe95b21450ba174",
           "modes": [
             "warm_start",
             "restart"
           ]
         }
       ],
-      "job_id": "894f91d5c587400e991abb00a765afd2",
-      "plan_digest": "8569106f60592fa02f1c3b5df110e929c69d5f8dd70a321fa70c8e7d55cd27c2",
-      "adapter_id": "8dfe861e74da46a8afe30b2f2d57f58e",
+      "job_id": "d388af3f51fb4ea3b604352951664dcb",
+      "plan_digest": "2d3400635aa707e87872270ae8ed845b324c33c449616f41a5d8d1e9dc73c4ff",
+      "adapter_id": "0d2f891ea0a348609157e6ce7d648258",
       "training": {
         "backend": "unsloth-mlx",
-        "checkpoint": "<scratch>/data/training/894f91d5c587400e991abb00a765afd2/attempt-1/checkpoints/3-2ee656897a9e1188ce43c86e4411f79f9eeab2da0dc0e27721b6780b103c3fcd",
+        "checkpoint": "<scratch>/data/training/d388af3f51fb4ea3b604352951664dcb/attempt-1/checkpoints/3-219029092de4a6b28eba229579abb2a0f43f43224d2926aca983319a31bdd937",
         "exact_resume_supported": false,
         "load_check": {
-          "active_adapter": "<scratch>/data/training/894f91d5c587400e991abb00a765afd2/attempt-1/adapter",
+          "active_adapter": "<scratch>/data/training/d388af3f51fb4ea3b604352951664dcb/attempt-1/adapter",
           "base_dtype": "float16",
           "device": "cpu",
           "format": "peft",
@@ -151,10 +144,10 @@
           4.765486240386963,
           4.760210990905762
         ],
-        "output": "<scratch>/data/training/894f91d5c587400e991abb00a765afd2/attempt-1/adapter",
+        "output": "<scratch>/data/training/d388af3f51fb4ea3b604352951664dcb/attempt-1/adapter",
         "selected_step": 3,
         "steps": 3,
-        "trainer_installation_id": "96932092196c4b02a425e6e15190dd89",
+        "trainer_installation_id": "33e2cc16af8a4203888ba3ab59cab3fc",
         "trainer_version": "2026.12.14",
         "validation": [
           {
@@ -178,61 +171,130 @@
     }
   },
   "caveat": "Synthetic random model and examples exercise execution, not task quality or performance.",
-  "warm_start": {
-    "parent": "6a2c363197904569ac91b3ff12ffa720",
+  "stage": "complete",
+  "runtime_installation": "33e2cc16af8a4203888ba3ab59cab3fc",
+  "probe": {
+    "device": "mlx",
+    "name": "Apple M1 Max",
+    "training": {
+      "fixture": "random-llama",
+      "format": "peft",
+      "logit_max_abs_delta": 0.0333251953125,
+      "steps": 1
+    }
+  },
+  "training_rows": 9,
+  "validation_rows": 3,
+  "restart": {
+    "parent": "ab7c0318ce2144f191806459a249be89",
     "step": 1,
-    "job_id": "04b08ff88afa43b2b96af18c2e022969",
     "exact_rejected": true,
+    "checkpoints": [
+      {
+        "step": 3,
+        "digest": "50635b030cd5ae4f078523680be14663251aa47b2eec10fd238804e900bc7e93",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      },
+      {
+        "step": 2,
+        "digest": "d41ef4dfbc11d54a380b1f8e49aca4df5e4bdbb5977c903a4096fcc5850256dd",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      },
+      {
+        "step": 1,
+        "digest": "7be7b26058df5441c36962552a46f6b1991316d98a5d2276c05389478cb68f70",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      }
+    ],
+    "job_id": "217bea8adbd9425ba482274120f67370",
+    "plan_digest": "aed350ca162f86e3193c1f2fe3c7004df905a52b94dcea4b9e7c6d1e2ea544eb",
+    "adapter_id": "6bfed9e7da0147608c12ff17652a5dff",
     "training": {
       "backend": "unsloth-mlx",
-      "checkpoint": "<scratch>/data/training/04b08ff88afa43b2b96af18c2e022969/attempt-1/checkpoints/3-db0e8d77a8aab8cae91ad35af5da8fdf239462143341c03397ee6686bc0d0aef",
+      "checkpoint": "<scratch>/data/training/217bea8adbd9425ba482274120f67370/attempt-1/checkpoints/3-50635b030cd5ae4f078523680be14663251aa47b2eec10fd238804e900bc7e93",
       "exact_resume_supported": false,
       "load_check": {
-        "active_adapter": "<scratch>/data/training/04b08ff88afa43b2b96af18c2e022969/attempt-1/adapter",
+        "active_adapter": "<scratch>/data/training/217bea8adbd9425ba482274120f67370/attempt-1/adapter",
         "base_dtype": "float16",
         "device": "cpu",
         "format": "peft",
         "loaded": true,
-        "logit_max_abs_delta": 0.0316162109375,
+        "logit_max_abs_delta": 0.0223388671875,
         "native_checkpoint_match": true,
         "probe_examples": 3,
         "tensor_count": 8
       },
       "losses": [
-        4.854358673095703,
-        4.759642601013184,
-        4.753961563110352
+        4.859349727630615,
+        4.763611793518066,
+        4.758317947387695
       ],
-      "output": "<scratch>/data/training/04b08ff88afa43b2b96af18c2e022969/attempt-1/adapter",
+      "output": "<scratch>/data/training/217bea8adbd9425ba482274120f67370/attempt-1/adapter",
       "selected_step": 3,
       "steps": 3,
-      "trainer_installation_id": "96932092196c4b02a425e6e15190dd89",
+      "trainer_installation_id": "33e2cc16af8a4203888ba3ab59cab3fc",
       "trainer_version": "2026.12.14",
       "validation": [
         {
           "step": 1,
-          "validation_loss": 4.75233268737793
+          "validation_loss": 4.75558614730835
         },
         {
           "step": 2,
-          "validation_loss": 4.7477922439575195
+          "validation_loss": 4.75155782699585
         },
         {
           "step": 3,
-          "validation_loss": 4.743046283721924
+          "validation_loss": 4.7472028732299805
         }
       ]
+    },
+    "independent_peft_reload": {
+      "logits": 128,
+      "max_absolute_difference": 0.019846022129058838
     }
   },
   "trans_lora": {
-    "job_id": "6e5148b6ec6d4048bb3e8bb722b9fbd1",
-    "adapter_id": "a5f41d70916e418dbe6a9d8b97d1a3bd",
+    "generated": 24,
+    "accepted": 2,
+    "labelled": 2,
+    "caveat": "A permissive filter and truncated teacher outputs exercise the random fixture.",
+    "checkpoints": [
+      {
+        "step": 2,
+        "digest": "3a57144937a8c54832bd9e4d0868e8d2514d753c4bb89431261e8e1239cceb60",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      },
+      {
+        "step": 1,
+        "digest": "4c2d74f83868ecf15020981f550e6fd41b63016c689b33b9a3dbce4569733425",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      }
+    ],
+    "job_id": "a2b80e439b1f46ca8cfbafe2c1e123b9",
+    "plan_digest": "4a3522bea148891e6d40436eb56a589fe650821f5ed720af62760cf4c9c0937d",
+    "adapter_id": "6ff8675e982747e9814449647eb8e18d",
     "training": {
       "backend": "unsloth-mlx",
-      "checkpoint": "<scratch>/data/transfers/6e5148b6ec6d4048bb3e8bb722b9fbd1/attempt-1/checkpoints/2-ba5f2bf78148069f4b546b163fba47c8cc2a8f8109e9c83d49de90ad8a1cb883",
+      "checkpoint": "<scratch>/data/transfers/a2b80e439b1f46ca8cfbafe2c1e123b9/attempt-1/checkpoints/2-3a57144937a8c54832bd9e4d0868e8d2514d753c4bb89431261e8e1239cceb60",
       "exact_resume_supported": false,
       "load_check": {
-        "active_adapter": "<scratch>/data/transfers/6e5148b6ec6d4048bb3e8bb722b9fbd1/attempt-1/adapter",
+        "active_adapter": "<scratch>/data/transfers/a2b80e439b1f46ca8cfbafe2c1e123b9/attempt-1/adapter",
         "base_dtype": "float16",
         "device": "cpu",
         "format": "peft",
@@ -246,20 +308,16 @@
         4.903909683227539,
         4.940023422241211
       ],
-      "output": "<scratch>/data/transfers/6e5148b6ec6d4048bb3e8bb722b9fbd1/attempt-1/adapter",
+      "output": "<scratch>/data/transfers/a2b80e439b1f46ca8cfbafe2c1e123b9/attempt-1/adapter",
       "selected_step": 2,
       "steps": 2,
-      "trainer_installation_id": "96932092196c4b02a425e6e15190dd89",
+      "trainer_installation_id": "33e2cc16af8a4203888ba3ab59cab3fc",
       "trainer_version": "2026.12.14",
       "validation": []
     },
     "independent_peft_reload": {
       "logits": 128,
       "max_absolute_difference": 0.006825432181358337
-    },
-    "generated": 24,
-    "accepted": 2,
-    "labelled": 2,
-    "caveat": "A deliberately permissive filter and truncated teacher outputs exercise the random fixture."
+    }
   }
 }

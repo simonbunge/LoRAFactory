@@ -1,4 +1,4 @@
-"""Exclusive local compute and two isolated transfer slots. A process group owns each attempt and its children."""
+"""Exclusive local compute and two isolated transfer slots."""
 
 import os
 import signal
@@ -8,7 +8,11 @@ import threading
 import time
 import traceback
 
+import psutil
+
 from .store import PauseJob, Store, encode, handler, local, redact, unpack
+
+_WINDOWS = sys.platform == "win32"
 
 
 def claim(store, worker="local", capacity=None, allowed=None):
@@ -109,14 +113,46 @@ def finish(store, job, status, result=None, error=None):
         return True
 
 
-def stop_group(pid):
-    if pid:
-        try:
+def stop_group(pid, job_id):
+    """Stop a job's own process tree, never a reused or unrelated PID."""
+    if not pid or not job_id:
+        return
+    try:
+        proc = psutil.Process(pid)
+        command = proc.cmdline()
+        if (
+            len(command) < 6
+            or command[1:3] != ["-m", "lorafactory.runner"]
+            or command[4] != job_id
+            or not proc.is_running()
+        ):
+            return
+        descendants = proc.children(recursive=True)
+        if _WINDOWS:
+            processes = list(reversed(descendants)) + [proc]
+            for process in processes:
+                try:
+                    process.terminate()
+                except psutil.NoSuchProcess:
+                    pass
+            _, alive = psutil.wait_procs(processes, timeout=2)
+            for process in alive:
+                try:
+                    process.kill()
+                except psutil.NoSuchProcess:
+                    pass
+            _, alive = psutil.wait_procs(alive, timeout=2)
+            if alive:
+                raise RuntimeError("Unable to stop all processes in the training job")
+        else:
+            if os.getpgid(pid) != pid:
+                return
             os.killpg(pid, signal.SIGTERM)
             time.sleep(0.15)
-            os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+            if proc.is_running() or any(child.is_running() for child in descendants):
+                os.killpg(pid, signal.SIGKILL)
+    except (psutil.NoSuchProcess, ProcessLookupError):
+        pass
 
 
 def reconcile(store, startup=False):
@@ -127,17 +163,20 @@ def reconcile(store, startup=False):
         ).fetchall()
     for row in rows:
         if row["worker"] == "local" and row["pid"]:
-            import psutil
-
             try:
-                proc = psutil.Process(row["pid"])
-                if (
-                    row["id"] in proc.cmdline()
-                    and "lorafactory.runner" in proc.cmdline()
-                ):
-                    stop_group(row["pid"])
-            except psutil.Error:
-                pass
+                stop_group(row["pid"], row["id"])
+            except (psutil.Error, OSError, RuntimeError):
+                # Do not claim an attempt stopped if its process is inaccessible.
+                with store.db(True) as db:
+                    message = (
+                        "Unable to stop interrupted process. Review host permissions."
+                    )
+                    db.execute(
+                        "UPDATE jobs SET message=? WHERE id=? AND status='running'",
+                        (message, row["id"]),
+                    )
+                    store.event(db, row["id"], message)
+                continue
         finish(
             store,
             unpack(row),
@@ -166,7 +205,7 @@ def control(store, id, action):
                 (time.time(), id, row["attempt"]),
             )
             if row["worker"] == "local":
-                stop_group(row["pid"])
+                stop_group(row["pid"], row["id"])
         db.execute(
             "UPDATE jobs SET status=?,message=?,updated=?,lease=NULL,pid=NULL,error=NULL WHERE id=?",
             (status, status, time.time(), id),
@@ -214,6 +253,20 @@ def run_once(store, shutdown=None):
                 "VIRTUAL_ENV",
                 "UV_CACHE_DIR",
                 "SSL_CERT_FILE",
+                "CUDA_VISIBLE_DEVICES",
+            )
+            or (
+                _WINDOWS
+                and k.upper()
+                in (
+                    "SYSTEMROOT",
+                    "WINDIR",
+                    "TEMP",
+                    "TMP",
+                    "USERPROFILE",
+                    "COMSPEC",
+                    "PATHEXT",
+                )
             )
             or (
                 job["action"]
@@ -239,6 +292,11 @@ def run_once(store, shutdown=None):
                 != "running"
             ):
                 return
+            process_group = (
+                {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+                if _WINDOWS
+                else {"start_new_session": True}
+            )
             proc = subprocess.Popen(
                 [
                     sys.executable,
@@ -248,7 +306,7 @@ def run_once(store, shutdown=None):
                     uid,
                     str(job["attempt"]),
                 ],
-                start_new_session=True,
+                **process_group,
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -266,7 +324,7 @@ def run_once(store, shutdown=None):
         log.start()
         while proc.poll() is None:
             if shutdown and shutdown.is_set():
-                stop_group(proc.pid)
+                stop_group(proc.pid, uid)
                 proc.wait()
                 break
             with store.db(True) as db:
@@ -284,7 +342,7 @@ def run_once(store, shutdown=None):
         )
     except Exception as exc:
         if proc and proc.poll() is None:
-            stop_group(proc.pid)
+            stop_group(proc.pid, uid)
         finish(store, job, "failed", error=str(exc))
     return store.job(uid)
 

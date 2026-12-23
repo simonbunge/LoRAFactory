@@ -1,26 +1,26 @@
 # LoRAFactory
 
-A local workspace for training, transferring and evaluating LoRA adapters. Unsloth is the default trainer. LoRA and 4-bit LoRA have been verified on Apple Silicon with a tiny local Llama. The Linux CUDA connector awaits a physical GPU test. See [support and gaps](SUPPORT.md) before using other models or hardware.
+A local workspace for training, transferring and evaluating LoRA adapters. Unsloth is the default trainer. LoRA and 4-bit LoRA have been verified on Apple Silicon with a tiny local Llama. The Linux and Windows CUDA recipes resolve, with physical NVIDIA tests still pending. See [support and gaps](SUPPORT.md) before using other models or hardware.
 
 ## Start
 
-Run this from the project root with uv installed.
+Run this from the project root with uv installed. The project selects Python 3.12.
 
 ```sh
 uv run --locked --extra ml lorafactory --data-dir .local/workspace --port 8790
 ```
 
-Open [LoRAFactory](http://127.0.0.1:8790). The first sync requires access to the package registry or a populated uv cache. For this checkout the local cache is already populated. The equivalent offline command is
+Open [LoRAFactory](http://127.0.0.1:8790). The first sync requires access to the package registry or a populated uv cache. Once the dependencies are cached, use the offline command below.
 
 ```sh
-UV_CACHE_DIR="$PWD/.uv-cache" uv run --offline --locked --extra ml lorafactory --data-dir .local/workspace --port 8790
+uv run --offline --locked --extra ml lorafactory --data-dir .local/workspace --port 8790
 ```
 
 The owner UI is for a trusted single-user machine. It listens on loopback. Anyone with local HTTP access can open an owner session. Keep it private. Ctrl+C stops the process. Start only one owner per data directory. The optional `--isolated` flag creates and prints a new temporary directory. Without either option the default is `~/.lorafactory`. The lighter `uv run lorafactory` is suitable for catalogue and saved results. Use a separate environment for the lightweight install to avoid removing ML dependencies from a running workspace.
 
 ## Train with Unsloth
 
-1. Open **Runtimes** and check for a verified **Unsloth Apple Silicon MLX** installation. On a new workspace choose **Review**, inspect the pinned recipe, then install. The first install needs access to PyPI or cached packages. It creates a separate uv environment and trains one step on a temporary random model. It checks the exported adapter on CPU and discards the fixture. Allow time for initial Metal compilation. The main application still needs its `ml` extra.
+1. Open **Runtimes** and choose the Unsloth recipe for the local accelerator. On a new workspace choose **Review**, inspect the pinned recipe, then install. The first install needs access to PyPI and, for Windows CUDA, the PyTorch wheel directories, or a populated cache. It creates a separate uv environment and trains one step on a temporary random model. It checks the exported adapter on CPU and discards the fixture. Allow time for initial kernel compilation. The main application still needs its `ml` extra. After upgrading from 0.2.0, choose **Probe** to verify an existing installation against the updated launcher.
 2. Use a trusted floating-point model directory with a tokenizer and safetensors. Choose **Factory → Direct SFT**, the target, mix or specialist, Unsloth, device and verified installation. Choose **4-bit** for in-memory base quantisation or leave it off. Review the length limit, target modules, validation and save interval. Preview, then launch eligible jobs.
 3. Follow **Jobs** for progress, validation, checkpoint choices and failures. The selected PEFT adapter appears in **Library** after an independent reload and an effect check against the original base. Use the same trainer controls for Trans-LoRA after preparing a kit. Cross-LoRA uses projection.
 
@@ -62,7 +62,7 @@ Optional profiles use OpenAI-compatible providers with model enumeration and JSO
 
 ## Recovery and retention
 
-A lost attempt becomes failed. Review the logs before retrying frozen inputs. Resuming a paused transfer with an unchanged budget reuses verified stages and can pause again. Change the budget through a new preview. For Unsloth MLX, Jobs offers warm start and restart. The CUDA connector supports restart only. Exact recovery is restricted to compatible earlier checkpoints from the CPU reference trainer with final-step selection. Warm start loads only the delta. Restart starts from the target base. Lowest-validation-loss selection requires a validation split and currently offers warm start or restart.
+A lost attempt becomes failed. Review the logs before retrying frozen inputs. Resuming a paused transfer with an unchanged budget reuses verified stages and can pause again. Change the budget through a new preview. For Unsloth MLX, Jobs offers warm start and restart. The CUDA connector supports restart only. Exact recovery is restricted to compatible earlier checkpoints from the CPU reference trainer with final-step selection. Warm start loads only the delta. Restart starts from the target base. Lowest-validation-loss selection requires a validation split. Recovery options follow the verified trainer's capabilities.
 
 Library eviction keeps provenance. Settings previews cleanup of terminal-job logs. A backup includes managed outputs, private data, logs, local imports and SQLite. Keep backups private and preserve linked originals separately. Stop the owner first. Use a **new** backup path outside the workspace. Restore only a trusted backup at the original path after moving the current directory aside.
 
@@ -75,13 +75,21 @@ The second command refuses to overwrite an existing workspace. Restore checks fi
 
 ## Verification
 
+Use the [agent instructions](TRAINER-CHECK.md) for a hardware test with a fresh workspace. The same command runs on each supported accelerator.
+
 ```sh
-uv run --locked --extra ml pytest -q
-LF_TEST_ML=1 OMP_NUM_THREADS=1 HF_HUB_OFFLINE=1 uv run --locked --extra ml pytest -q
-uv run --locked --extra ml python scripts/check_recovery.py
-uv build --wheel
-# Apple Silicon, disposable workspace and a separate Unsloth installation
-uv run --locked --extra ml python scripts/check_unsloth.py .local/check-mlx --trans --warm-start
+uv run --locked --extra ml python scripts/check_unsloth.py .local/trainer-check --device auto
 ```
 
-The slow suite adds actual CPU model tests. [Acceptance](ACCEPTANCE.md) tracks scenario evidence. [Browser checks](evidence/browser-assets.md) cover installed assets offline. [Benchmark checks](evidence/benchmark.md) distinguish deterministic, simulated and model-backed results. See [release verification](evidence/release.md) for the exact tested commands.
+Auto selects the only compatible host recipe and verifies it with real training. Require a specific device with `--device cuda` or `--device mlx`. The test stops on a mismatch. Add `--trans` for target fitting and `--restart` for recovery. Use `--warm-start` instead of restart if the trainer supports it. The optional `tests/browser_unsloth_check.py` takes the same workspace and follows the verified device. The report is in `.local/trainer-check/unsloth-evidence.json`.
+
+Run the independent regression checks separately.
+
+```sh
+uv run --locked python -m pytest -q
+uv run --locked --extra ml python -m pytest --with-ml -q
+uv run --locked --extra ml python scripts/check_recovery.py
+uv build --wheel
+```
+
+The [verification workflow](.github/workflows/verify.yml) runs both suites, the browser, HTTP and MCP checks, and wheel packaging on Linux, macOS and Windows. The full suite adds real CPU model tests. Accelerator results require a separate hardware run. [Acceptance](ACCEPTANCE.md) tracks scenario evidence. [Browser checks](evidence/browser-assets.md) cover installed assets offline. [Benchmark checks](evidence/benchmark.md) distinguish deterministic, simulated and model-backed results. See [release verification](evidence/release.md) for the exact tested commands.

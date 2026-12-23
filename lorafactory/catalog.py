@@ -15,7 +15,7 @@ import sqlite3
 import tempfile
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 
@@ -884,7 +884,7 @@ def _classifications(api, row, revision, wanted):
     results = []
     if "adapter" in wanted:
         for config in configs:
-            subpath = str(Path(config).parent)
+            subpath = str(PurePosixPath(config).parent)
             results.append(
                 {
                     "asset_kind": "adapter",

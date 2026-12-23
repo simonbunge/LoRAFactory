@@ -4,8 +4,10 @@ Run with an installed wheel and a headless Chromium. Never point this at a
 user workspace. No routes are mocked. All browser requests stay on loopback.
 """
 
+import argparse
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -16,19 +18,89 @@ from pathlib import Path
 import httpx
 from playwright.sync_api import sync_playwright
 
+from lorafactory.catalog import Catalog
 from lorafactory.store import Store
+from lorafactory.unsloth_fixture import check_training
 
 
-def run(scratch):
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def source_context(store, previous, expected_device=None):
+    """Validate the recorded fixture before opening a browser or starting a server."""
+    require(
+        previous.get("status", "succeeded") == "succeeded"
+        and previous.get("fixture", "").startswith("random tiny local Llama"),
+        "Expected a successful synthetic Unsloth fixture",
+    )
+    summary = previous["direct_sft"]["none"]
+    source_job = store.job(summary["job_id"])
+    require(
+        source_job["status"] == "succeeded" and source_job["action"] == "factory_train",
+        "Source training job did not succeed",
+    )
+    original = source_job["payload"]["plan"]
+    preset = original["preset"]
+    device = preset.get("device")
+    installation_id = preset.get("installation_id")
+    require(
+        preset.get("trainer") == "unsloth"
+        and isinstance(device, str)
+        and bool(device)
+        and bool(installation_id),
+        "Source plan has no Unsloth device or installation",
+    )
+    backend = f"unsloth-{device}"
+    require(
+        (expected_device in (None, "auto", device))
+        and previous.get("device", device) == device
+        and previous.get("backend", backend) == backend
+        and previous.get("runtime_installation") == installation_id
+        and previous.get("probe", {}).get("device") == device,
+        "Evidence does not match the source device or installation",
+    )
+    installation = store.get(installation_id, "installation")
+    recipe = installation.get("recipe", {})
+    require(
+        installation.get("status") == "verified"
+        and installation.get("role") == "trainer"
+        and recipe.get("device") == device
+        and recipe.get("id") == backend
+        and installation.get("probes")
+        and installation["probes"][-1]["result"].get("device") == device,
+        "Source trainer installation is not verified for this device",
+    )
+    runtime = original.get("trainer_runtime") or {}
+    require(
+        runtime.get("id") == installation_id and runtime.get("device") == device,
+        "Frozen trainer runtime does not match the source plan",
+    )
+    result = source_job.get("result") or {}
+    training = result.get("training") or {}
+    check_training(training, device, installation_id)
+    evidence_training = summary.get("training") or {}
+    require(
+        evidence_training.get("backend") == backend
+        and evidence_training.get("trainer_installation_id") == installation_id
+        and evidence_training.get("selected_step") == training.get("selected_step")
+        and summary.get("adapter_id") == (result.get("asset") or {}).get("id")
+        and summary.get("plan_digest") == original.get("digest"),
+        "Recorded evidence does not match the source job",
+    )
+    require(
+        not any(j["status"] in ("queued", "running", "blocked") for j in store.jobs()),
+        "The fixture workspace has unfinished jobs",
+    )
+    return original, device, installation_id
+
+
+def run(scratch, expected_device=None):
     root = Path(scratch).resolve()
     previous = json.loads((root / "unsloth-evidence.json").read_text())
     store = Store(root / "data")
-    source_job = store.job(previous["direct_sft"]["none"]["job_id"])
-    original = source_job["payload"]["plan"]
-    assert previous["fixture"].startswith("random tiny local Llama")
-    assert not any(
-        j["status"] in ("queued", "running", "blocked") for j in store.jobs()
-    )
+    original, device, installation_id = source_context(store, previous, expected_device)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -89,9 +161,12 @@ def run(scratch):
                 original["rows"][0]["target_id"]
             )
             form.get_by_label("Training mix").select_option(original["mix_id"])
-            form.get_by_label("Trainer installation").select_option(
-                previous["runtime_installation"]
-            )
+            form.locator("select").filter(
+                has=page.locator('option[value="unsloth"]')
+            ).select_option("unsloth")
+            form.get_by_label(re.compile(r"^Training device")).select_option(device)
+            form.get_by_label("Trainer installation").select_option(installation_id)
+            form.get_by_label("Base quantization").select_option("none")
             form.get_by_label("Training steps").fill("1")
             form.get_by_label("Checkpoint interval").fill("1")
             form.get_by_label("Maximum length").fill("64")
@@ -103,7 +178,13 @@ def run(scratch):
             assert (
                 plan["rows"][0]["eligible"] and plan["preset"]["trainer"] == "unsloth"
             )
-            assert plan["preset"]["steps"] == 1 and plan["preset"]["device"] == "mlx"
+            assert (
+                plan["preset"]["steps"] == 1
+                and plan["preset"]["device"] == device
+                and plan["preset"]["installation_id"] == installation_id
+                and plan["trainer_runtime"]["id"] == installation_id
+                and plan["trainer_runtime"]["device"] == device
+            )
             rpc = http.post(
                 "/mcp",
                 headers={
@@ -134,25 +215,31 @@ def run(scratch):
                 time.sleep(1)
             assert job["status"] == "succeeded", job["message"]
             training = job["result"]["training"]
-            assert training["backend"] == "unsloth-mlx"
-            assert training["load_check"]["native_checkpoint_match"] and not errors, (
-                errors
+            check_training(training, device, installation_id)
+            assert training["steps"] == 1 and training["selected_step"] == 1
+            asset = Catalog(store).verify(job["result"]["asset"]["id"])
+            assert (
+                asset["kind"] == "adapter" and asset["replica"]["status"] == "verified"
             )
+            assert asset["metadata"]["training_device"] == device
+            assert asset["metadata"]["trainer_installation_id"] == installation_id
+            assert not errors, errors
             print(
                 json.dumps(
-                    dict(
-                        browser="Chromium",
-                        mcp_plan_match=True,
-                        digest=plan["digest"],
-                        job=job["id"],
-                        status=job["status"],
-                        backend=training["backend"],
-                        step=training["selected_step"],
-                        native_checkpoint_match=True,
-                        logit_max_abs_delta=training["load_check"][
+                    {
+                        "browser": "Chromium",
+                        "mcp_plan_match": True,
+                        "digest": plan["digest"],
+                        "job": job["id"],
+                        "status": job["status"],
+                        "backend": training["backend"],
+                        "device": device,
+                        "step": training["selected_step"],
+                        "native_checkpoint_match": True,
+                        "logit_max_abs_delta": training["load_check"][
                             "logit_max_abs_delta"
                         ],
-                    )
+                    }
                 )
             )
     finally:
@@ -161,4 +248,10 @@ def run(scratch):
 
 
 if __name__ == "__main__":
-    run(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scratch", help="Disposable workspace used by check_unsloth.py")
+    parser.add_argument(
+        "--device", default="auto", help="Use the source device or require a match"
+    )
+    args = parser.parse_args()
+    run(args.scratch, args.device)

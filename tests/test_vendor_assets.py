@@ -9,7 +9,9 @@ def test_vendor_manifest_and_licenses():
     project = Path(__file__).resolve().parents[1]
     root = project / "lorafactory" / "static" / "vendor"
     manifest = json.loads((project / "evidence" / "vendor-manifest.json").read_text())
-    actual = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file()}
+    actual = {
+        path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()
+    }
     assert actual == set(manifest["files"])
     for name, item in manifest["files"].items():
         data = (root / name).read_bytes()

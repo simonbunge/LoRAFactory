@@ -1,19 +1,41 @@
 # Browser asset and offline verification
 
-The packaged browser libraries, version and licence locations are listed in `lorafactory/static/vendor/ASSETS.md`. `evidence/vendor-manifest.json` records SHA-256 and byte size for each packaged vendor file and the SHA-256 of the downloaded source tarballs. Run `.venv/bin/pytest -q tests/test_vendor_assets.py` to check all 956 files, the packaged licences and both Perspective WebAssembly files and worker.
-
-On macOS arm64, the tests below passed in disposable Chromium headless shell 1243 with external browser requests blocked. The tests use a temporary HTTP server and a separate browser profile. The application comparison test starts the service with an empty executable PATH, so Node.js is unavailable to the application process. Playwright's own test driver remains a development dependency.
+The packaged browser libraries, their versions and licence locations are listed in `lorafactory/static/vendor/ASSETS.md`. `evidence/vendor-manifest.json` records the SHA-256 digest and byte size of each packaged vendor file and the SHA-256 digest of its downloaded source tarball. Verify the packaged files with the following command from the project root.
 
 ```sh
-LORAFACTORY_TEST_CHROMIUM=/Users/simon/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell .venv/bin/python tests/browser_assets_check.py
-LORAFACTORY_TEST_CHROMIUM=/Users/simon/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell .venv/bin/python tests/browser_app_check.py
-LORAFACTORY_TEST_CHROMIUM=/Users/simon/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-arm64/chrome-headless-shell .venv/bin/python tests/browser_comparison_check.py /tmp/lorafactory-browser-fixture/data
+uv run --locked --extra ml python -m pytest -q tests/test_vendor_assets.py
 ```
 
-The first test uses a synthetic presentation-only fixture and checks a PrimeVue button, a Perspective grid and a chart. The second checks navigation through the application using an empty isolated workspace. The third uses the retained real small CPU comparison created by `scripts/check_benchmark_pair.py`. It checks browser and authenticated MCP preview agreement, the visible explanation for an unprobed adapter, the grid, and persistence of a non-default baseline, task-success metric, filter, grouping and Y Bar chart across a service restart. The scripts detect browser errors, HTTP errors and attempted external requests. Screenshots of the empty Overview and Factory pages are in `evidence/screenshots`.
+## Browser checks
 
-The updated test also compares Perspective's weighted mean to the grouped server result and checks that observations and pairs are preserved when regrouping. It verifies task-success selection and its fixed revision. It does not verify restoration of independently configurable metric definitions or every filtering and aggregation mode. The real fixture in `/tmp` is temporary and can be regenerated with the local fixture and benchmark scripts. These checks do not establish the behaviour of untested hardware, remote services or browser engines.
+Playwright and its Chromium browser are development dependencies. With network access available for the first installation, install its matching browser with the following command. If a compatible Chromium executable is already available, set `LORAFACTORY_TEST_CHROMIUM` to its path before running the checks. Leave the variable unset to use the Playwright-managed browser.
 
-A clean environment was created under `.local/wheel-verify` and installed offline from `dist/lorafactory-0.1.0-py3-none-any.whl` plus Playwright from the local uv cache. Running all three scripts with that environment's Python from `/private/tmp` also passed. The service subprocess ran from its temporary data directory and imported the installed wheel.
+```sh
+uv run --locked --extra ml python -m playwright install chromium
+```
 
-The upstream Perspective theme includes an unused map tile URL as a CSS custom property. The application includes only the Datagrid and D3FC chart plugins. The tests observed no external requests. Reassess this property if a map plugin is ever added.
+Run the asset and application navigation checks from the project root.
+
+```sh
+uv run --locked --extra ml python tests/browser_assets_check.py
+uv run --locked --extra ml python tests/browser_app_check.py
+```
+
+Both use disposable storage and a loopback HTTP server. They block external browser requests and report page errors and HTTP errors. The asset check copies the packaged static files to a temporary directory, then exercises a PrimeVue button and Perspective's grid and chart. Copying avoids requiring directory symlink privileges on Windows. The application check uses an empty workspace and exercises navigation and device selection with controlled runtime recipes. Those recipes are test doubles and do not verify accelerator hardware.
+
+The comparison check requires a retained, locally generated benchmark workspace with actual scored trials. The following commands create one in a fresh `.local/browser-fixture` directory using tiny CPU models, then copy its data into temporary storage for the browser check. Choose a different fresh path if that directory already exists.
+
+```sh
+uv run --locked --extra ml python scripts/check_three_methods.py .local/browser-fixture
+uv run --locked --extra ml python tests/browser_comparison_check.py .local/browser-fixture/data
+```
+
+The comparison check exercises agreement between browser and authenticated MCP previews, the explanation for an unprobed adapter, the Perspective grid and chart, and the persistence of a non-default baseline, task-success metric, filter and grouping after the service restarts. It checks the grouped weighted mean against the server's analysis and checks that observations and matched pairs survive regrouping. Managed catalogue paths are rebound within the temporary fixture copy. The application runs with Node.js absent from its executable PATH. Playwright's test driver remains a development dependency.
+
+## Recorded evidence and limits
+
+These checks passed on macOS arm64 with a local Chromium headless shell. The comparison check used the retained synthetic release fixture and restarted the service. The fixture generates random models and is useful for checking execution and presentation. It does not measure model quality. Screenshots of the empty Overview and Factory pages are in `evidence/screenshots`.
+
+The scripts use portable paths and do not require symlink privileges. A successful macOS run does not establish Windows or Linux execution, other browser engines, untested accelerator hardware or remote services. The comparison fixture additionally depends on the application's local job runner and is a separate manual check. The checks do not cover every filter, aggregation mode or independently configurable metric definition.
+
+The upstream Perspective theme includes an unused map tile URL as a CSS custom property. The application includes the Datagrid and D3FC chart plugins. The recorded tests observed no external requests. Reassess the property if a map plugin is added.

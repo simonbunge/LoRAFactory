@@ -11,7 +11,7 @@ from pathlib import Path
 from .catalog import manifest
 from .data import tokenize
 from .presets import native_options
-from .runtimes import _environment, trainer_installation
+from .runtimes import _environment, recovery_modes, trainer_installation
 from .store import encode
 
 
@@ -100,9 +100,9 @@ def _prepare(config, root):
             or meta.get("base") != config["base_digest"]
         ):
             raise ValueError("Checkpoint does not match the frozen plan")
+        if recovery["mode"] not in recovery_modes(p["device"]):
+            raise ValueError("Unsupported Unsloth recovery mode")
         if recovery["mode"] != "restart":
-            if p["device"] != "mlx" or recovery["mode"] != "warm_start":
-                raise ValueError("Unsupported Unsloth recovery mode")
             native["recovery"] = recovery
     path = root / "unsloth.json"
     path.write_text(encode(native))

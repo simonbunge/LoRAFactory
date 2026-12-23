@@ -1,6 +1,6 @@
 """Offline UI and MCP check using a retained real benchmark workspace.
 
-Usage: `.venv/bin/python tests/browser_comparison_check.py PATH_TO_DATA_DIR`.
+Usage: `uv run --locked --extra ml python tests/browser_comparison_check.py PATH_TO_DATA_DIR`.
 Make the fixture first with `scripts/check_benchmark_pair.py`; this test copies
 it to temporary storage and does not submit training or inference jobs.
 The optional LORAFACTORY_TEST_CHROMIUM selects a Chromium executable.
@@ -104,6 +104,18 @@ def main():
         root = Path(tmp) / "data"
         shutil.copytree(fixture, root)
         store = Store(root)
+        # Managed replicas move with the copied fixture. The catalogue stores
+        # absolute paths, so rebase these in the temporary copy before use.
+        with store.db(True) as db:
+            for replica in db.execute(
+                "SELECT id FROM catalog_replicas WHERE linked=0"
+            ).fetchall():
+                replica_path = root / "artifacts" / replica["id"]
+                if replica_path.exists():
+                    db.execute(
+                        "UPDATE catalog_replicas SET path=? WHERE id=?",
+                        (str(replica_path), replica["id"]),
+                    )
         experiments = store.list("benchmark_experiment")
         if not experiments:
             raise RuntimeError("Fixture has no experiment")
@@ -113,8 +125,13 @@ def main():
         base_id = experiment["spec"]["bases"][0]["id"]
         adapter_id = experiment["spec"]["adapters"][0]["id"]
         workload_id = experiment["spec"]["workloads"][0]["id"]
-        unprobed = Catalog(store).import_local(
-            experiment["spec"]["adapters"][0]["path"],
+        catalog = Catalog(store)
+        original_adapter = catalog.get_asset(adapter_id)
+        adapter_path = catalog.resolve_verified(
+            adapter_id, original_adapter["manifest_digest"]
+        )["path"]
+        unprobed = catalog.import_local(
+            adapter_path,
             "adapter",
             name="Unprobed test adapter",
             metadata={"target_base_id": base_id},

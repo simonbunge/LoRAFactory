@@ -1,0 +1,323 @@
+{
+  "status": "succeeded",
+  "device": "mlx",
+  "backend": "unsloth-mlx",
+  "requested_device": "auto",
+  "platform": "macOS-27.3-arm64-arm-64bit",
+  "python": "3.12.13",
+  "pins": [
+    "unsloth==2026.12.14",
+    "unsloth-zoo==2026.12.11",
+    "mlx==0.33.0",
+    "mlx-lm==0.32.2",
+    "mlx-vlm==0.8.5",
+    "transformers==5.18.0",
+    "trl==1.20.0",
+    "peft==0.22.0",
+    "datasets==4.8.5",
+    "torch==2.14.1"
+  ],
+  "fixture": "random tiny local Llama, 2 layers, 128 hidden size, float16",
+  "direct_sft": {
+    "none": {
+      "checkpoints": [
+        {
+          "step": 3,
+          "digest": "f0b0d877178433fb1cd8fcd4a0e450280d1f9bef2247188d5c1c1dae01412a57",
+          "modes": [
+            "warm_start",
+            "restart"
+          ]
+        },
+        {
+          "step": 2,
+          "digest": "a4a51713e076e79a56a65d5c73af7681646042b05bd2183aaa8d2273d5cb2ec1",
+          "modes": [
+            "warm_start",
+            "restart"
+          ]
+        },
+        {
+          "step": 1,
+          "digest": "79de5b1cfe68febdf7cd14403f498110d54672e8a4761da79d9afc9714cae26b",
+          "modes": [
+            "warm_start",
+            "restart"
+          ]
+        }
+      ],
+      "job_id": "04ffca4d05f44603b3eb7b4bfe3f6c89",
+      "plan_digest": "680d18baab04e36e486efaa470f53bebd290a250499746fde90d381d619fae3e",
+      "adapter_id": "9f66ec11ea454e95bdc9352c9b7b75c0",
+      "training": {
+        "backend": "unsloth-mlx",
+        "checkpoint": "<scratch>/data/training/04ffca4d05f44603b3eb7b4bfe3f6c89/attempt-1/checkpoints/3-f0b0d877178433fb1cd8fcd4a0e450280d1f9bef2247188d5c1c1dae01412a57",
+        "exact_resume_supported": false,
+        "load_check": {
+          "active_adapter": "<scratch>/data/training/04ffca4d05f44603b3eb7b4bfe3f6c89/attempt-1/adapter",
+          "base_dtype": "float16",
+          "device": "cpu",
+          "format": "peft",
+          "loaded": true,
+          "logit_max_abs_delta": 0.0223388671875,
+          "native_checkpoint_match": true,
+          "probe_examples": 3,
+          "tensor_count": 8
+        },
+        "losses": [
+          4.859349727630615,
+          4.763611793518066,
+          4.758317947387695
+        ],
+        "output": "<scratch>/data/training/04ffca4d05f44603b3eb7b4bfe3f6c89/attempt-1/adapter",
+        "selected_step": 3,
+        "steps": 3,
+        "trainer_installation_id": "50d6cbdb47b9470abe7dd05374032fc2",
+        "trainer_version": "2026.12.14",
+        "validation": [
+          {
+            "step": 1,
+            "validation_loss": 4.75558614730835
+          },
+          {
+            "step": 2,
+            "validation_loss": 4.75155782699585
+          },
+          {
+            "step": 3,
+            "validation_loss": 4.7472028732299805
+          }
+        ]
+      },
+      "independent_peft_reload": {
+        "logits": 128,
+        "max_absolute_difference": 0.019846022129058838
+      }
+    },
+    "4bit": {
+      "checkpoints": [
+        {
+          "step": 3,
+          "digest": "d827a83404277168cb44b6db39616223668ba0d188e400637d1cdd0629abaea4",
+          "modes": [
+            "warm_start",
+            "restart"
+          ]
+        },
+        {
+          "step": 2,
+          "digest": "fda33bf1b5e72b0d97fa734cb2140fca389f6b57463a0acfb97e355119181d59",
+          "modes": [
+            "warm_start",
+            "restart"
+          ]
+        },
+        {
+          "step": 1,
+          "digest": "c681726493da81b0e933979c3514abd27afc652e4eda6162b0f9c960b38d1e19",
+          "modes": [
+            "warm_start",
+            "restart"
+          ]
+        }
+      ],
+      "job_id": "9197cfae2a794b7c81ebcb424d86e7c0",
+      "plan_digest": "8763f20f40ea06fc1ba0069535bf02542dc6350fa0a231922c10b283b0c74b7c",
+      "adapter_id": "8d880542b0454ae984af12465dd22c26",
+      "training": {
+        "backend": "unsloth-mlx",
+        "checkpoint": "<scratch>/data/training/9197cfae2a794b7c81ebcb424d86e7c0/attempt-1/checkpoints/3-d827a83404277168cb44b6db39616223668ba0d188e400637d1cdd0629abaea4",
+        "exact_resume_supported": false,
+        "load_check": {
+          "active_adapter": "<scratch>/data/training/9197cfae2a794b7c81ebcb424d86e7c0/attempt-1/adapter",
+          "base_dtype": "float16",
+          "device": "cpu",
+          "format": "peft",
+          "loaded": true,
+          "logit_max_abs_delta": 0.0213623046875,
+          "native_checkpoint_match": true,
+          "probe_examples": 3,
+          "tensor_count": 8
+        },
+        "losses": [
+          4.848809719085693,
+          4.765486240386963,
+          4.760210990905762
+        ],
+        "output": "<scratch>/data/training/9197cfae2a794b7c81ebcb424d86e7c0/attempt-1/adapter",
+        "selected_step": 3,
+        "steps": 3,
+        "trainer_installation_id": "50d6cbdb47b9470abe7dd05374032fc2",
+        "trainer_version": "2026.12.14",
+        "validation": [
+          {
+            "step": 1,
+            "validation_loss": 4.766897678375244
+          },
+          {
+            "step": 2,
+            "validation_loss": 4.7629475593566895
+          },
+          {
+            "step": 3,
+            "validation_loss": 4.758471965789795
+          }
+        ]
+      },
+      "independent_peft_reload": {
+        "logits": 128,
+        "max_absolute_difference": 0.01920543611049652
+      }
+    }
+  },
+  "caveat": "Synthetic random model and examples exercise execution, not task quality or performance.",
+  "stage": "complete",
+  "runtime_installation": "50d6cbdb47b9470abe7dd05374032fc2",
+  "probe": {
+    "device": "mlx",
+    "name": "Apple M1 Max",
+    "training": {
+      "fixture": "random-llama",
+      "format": "peft",
+      "logit_max_abs_delta": 0.0333251953125,
+      "steps": 1
+    }
+  },
+  "training_rows": 9,
+  "validation_rows": 3,
+  "warm_start": {
+    "parent": "04ffca4d05f44603b3eb7b4bfe3f6c89",
+    "step": 1,
+    "exact_rejected": true,
+    "checkpoints": [
+      {
+        "step": 3,
+        "digest": "003fdb6f1af29ee9bb0c804b25431742e148bb7d9e8946805c46d334394f460c",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      },
+      {
+        "step": 2,
+        "digest": "6db1e814cb9b63cd58fb39a9a00b6b57e43efeb26483a0512d809e0076ba3596",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      },
+      {
+        "step": 1,
+        "digest": "01b69d9831d8a5238c76eeff31c848cfcb6136fd58adc00d098dd9531da2db86",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      }
+    ],
+    "job_id": "0ea11c11ae6e4511a73654f8a13ab87c",
+    "plan_digest": "680d18baab04e36e486efaa470f53bebd290a250499746fde90d381d619fae3e",
+    "adapter_id": "1fe066a26e724e67b4c554d61b437003",
+    "training": {
+      "backend": "unsloth-mlx",
+      "checkpoint": "<scratch>/data/training/0ea11c11ae6e4511a73654f8a13ab87c/attempt-1/checkpoints/3-003fdb6f1af29ee9bb0c804b25431742e148bb7d9e8946805c46d334394f460c",
+      "exact_resume_supported": false,
+      "load_check": {
+        "active_adapter": "<scratch>/data/training/0ea11c11ae6e4511a73654f8a13ab87c/attempt-1/adapter",
+        "base_dtype": "float16",
+        "device": "cpu",
+        "format": "peft",
+        "loaded": true,
+        "logit_max_abs_delta": 0.0316162109375,
+        "native_checkpoint_match": true,
+        "probe_examples": 3,
+        "tensor_count": 8
+      },
+      "losses": [
+        4.854358673095703,
+        4.759642601013184,
+        4.753961563110352
+      ],
+      "output": "<scratch>/data/training/0ea11c11ae6e4511a73654f8a13ab87c/attempt-1/adapter",
+      "selected_step": 3,
+      "steps": 3,
+      "trainer_installation_id": "50d6cbdb47b9470abe7dd05374032fc2",
+      "trainer_version": "2026.12.14",
+      "validation": [
+        {
+          "step": 1,
+          "validation_loss": 4.75233268737793
+        },
+        {
+          "step": 2,
+          "validation_loss": 4.7477922439575195
+        },
+        {
+          "step": 3,
+          "validation_loss": 4.743046283721924
+        }
+      ]
+    },
+    "independent_peft_reload": {
+      "logits": 128,
+      "max_absolute_difference": 0.027955397963523865
+    }
+  },
+  "trans_lora": {
+    "generated": 24,
+    "accepted": 2,
+    "labelled": 2,
+    "caveat": "A permissive filter and truncated teacher outputs exercise the random fixture.",
+    "checkpoints": [
+      {
+        "step": 2,
+        "digest": "4a6ab96e4afb27143e2cdb8d4b88389d51b133cfbc26325d0e05326addfdf990",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      },
+      {
+        "step": 1,
+        "digest": "ee2fad10ec1dfdad56f808542405287c61e75db4f7d602469d089dab1138e449",
+        "modes": [
+          "warm_start",
+          "restart"
+        ]
+      }
+    ],
+    "job_id": "6e3d8112ec8844be8335ad0672491c74",
+    "plan_digest": "e2904b148645f6c044aa4cf772d0b9cd6febe826d10e7e6f1d7ec7d5cfad29f9",
+    "adapter_id": "a93d40fa18a44f489efffb7fc8e9ab4b",
+    "training": {
+      "backend": "unsloth-mlx",
+      "checkpoint": "<scratch>/data/transfers/6e3d8112ec8844be8335ad0672491c74/attempt-1/checkpoints/2-4a6ab96e4afb27143e2cdb8d4b88389d51b133cfbc26325d0e05326addfdf990",
+      "exact_resume_supported": false,
+      "load_check": {
+        "active_adapter": "<scratch>/data/transfers/6e3d8112ec8844be8335ad0672491c74/attempt-1/adapter",
+        "base_dtype": "float16",
+        "device": "cpu",
+        "format": "peft",
+        "loaded": true,
+        "logit_max_abs_delta": 0.0091552734375,
+        "native_checkpoint_match": true,
+        "probe_examples": 2,
+        "tensor_count": 8
+      },
+      "losses": [
+        4.903909683227539,
+        4.940023422241211
+      ],
+      "output": "<scratch>/data/transfers/6e3d8112ec8844be8335ad0672491c74/attempt-1/adapter",
+      "selected_step": 2,
+      "steps": 2,
+      "trainer_installation_id": "50d6cbdb47b9470abe7dd05374032fc2",
+      "trainer_version": "2026.12.14",
+      "validation": []
+    },
+    "independent_peft_reload": {
+      "logits": 128,
+      "max_absolute_difference": 0.006825432181358337
+    }
+  }
+}

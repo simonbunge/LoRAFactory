@@ -1,10 +1,11 @@
 """Check real app navigation offline in a disposable headless browser.
 
-Run separately with `.venv/bin/python tests/browser_app_check.py`. The optional
+Run with `uv run --locked --extra ml python tests/browser_app_check.py`. The optional
 LORAFACTORY_TEST_CHROMIUM variable selects an existing Chromium executable.
 """
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -14,7 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def main():
@@ -73,6 +74,30 @@ def main():
                         route.abort()
 
                 page.route("**/*", guard)
+
+                def recipes_for(devices):
+                    return {
+                        "items": [
+                            {
+                                "id": f"unsloth-{device}",
+                                "name": f"Unsloth {device}",
+                                "device_label": {
+                                    "mlx": "Apple Silicon · MLX",
+                                    "cuda": "NVIDIA · CUDA",
+                                }[device],
+                                "role": "trainer",
+                                "device": device,
+                                "version": "fixture",
+                                "supported": device in devices,
+                            }
+                            for device in ("mlx", "cuda")
+                        ]
+                    }
+
+                page.route(
+                    "**/api/runtime_recipes",
+                    lambda route: route.fulfill(status=200, json=recipes_for({"cuda"})),
+                )
                 page.goto(origin + "/")
                 page.locator("h1").wait_for()
                 assert page.locator("h1").inner_text() == "Overview"
@@ -107,10 +132,12 @@ def main():
                             .filter(has_text="Changing trainer sets suggested")
                             .locator("select")
                         )
-                        device = factory_form.get_by_label("Training device")
+                        device = factory_form.get_by_label(
+                            re.compile(r"^Training device")
+                        )
                         quantization = factory_form.get_by_label("Base quantization")
                         assert trainer.input_value() == "unsloth"
-                        assert device.input_value() == "mlx"
+                        expect(device).to_have_value("cuda")
                         assert (
                             factory_form.get_by_label(
                                 "Trainer installation"
@@ -124,12 +151,17 @@ def main():
                             factory_form.get_by_label("Target modules").input_value()
                             == "q_proj, v_proj"
                         )
-                        device.select_option("cuda")
-                        assert device.input_value() == "cuda"
+                        device.select_option("mlx")
+                        assert device.input_value() == "mlx"
                         quantization.select_option("4bit")
                         assert quantization.input_value() == "4bit"
                         trainer.select_option("cpu_reference")
-                        assert factory_form.get_by_label("Training device").count() == 0
+                        assert (
+                            factory_form.get_by_label(
+                                re.compile(r"^Training device")
+                            ).count()
+                            == 0
+                        )
                         assert (
                             factory_form.get_by_label("Target modules").input_value()
                             == "c_attn"
@@ -455,6 +487,34 @@ def main():
                 dialog.get_by_role("button", name="Close").click()
                 assert not errors, errors
                 assert not blocked, blocked
+                # Exercise recipe-driven defaults on simulated host capabilities.
+                for supported, expected in [
+                    ({"mlx"}, "mlx"),
+                    (set(), ""),
+                    ({"mlx", "cuda"}, ""),
+                ]:
+                    other = browser.new_page()
+                    other.route("**/*", guard)
+                    other.route(
+                        "**/api/runtime_recipes",
+                        lambda route, request, supported=supported: route.fulfill(
+                            status=200, json=recipes_for(supported)
+                        ),
+                    )
+                    with other.expect_response("**/api/runtime_recipes"):
+                        other.goto(origin + "/#factory")
+                    device_choice = other.get_by_label(re.compile(r"^Training device"))
+                    device_choice.wait_for()
+                    expect(device_choice).to_have_value(expected)
+                    if not expected:
+                        assert other.get_by_text(
+                            "Select a training device to see its installations."
+                        ).is_visible()
+                    device_choice.select_option("cuda")
+                    other.locator("nav button").filter(has_text="Overview").click()
+                    other.locator("nav button").filter(has_text="Factory").click()
+                    assert device_choice.input_value() == "cuda"
+                    other.close()
                 browser.close()
             print(
                 "Offline application navigation passed without browser errors or external requests"

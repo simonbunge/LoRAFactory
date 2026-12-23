@@ -1,34 +1,26 @@
-"""Run the queued Unsloth Apple Silicon smoke test in disposable storage.
+"""Run the queued Unsloth smoke test on a compatible local accelerator.
 
 The runtime installation is retained in the specified directory and reused on
 later runs. Training uses random tiny local models and synthetic examples.
 No pretrained model, dataset, or private model cache is accessed.
 
-Usage: uv run --extra ml python scripts/check_unsloth.py /path/to/scratch
-Add --trans to exercise a Trans-LoRA target run after the direct SFT checks.
+Use --device to require a specific connector. Auto requires a single compatible
+recipe. Only the real device and training probe can verify the installation.
 """
 
 import argparse
 import json
 import math
 import os
+import sys
 import uuid
 from pathlib import Path
 
-os.environ.update(
-    HF_HUB_OFFLINE="1",
-    TRANSFORMERS_OFFLINE="1",
-    HF_HUB_DISABLE_TELEMETRY="1",
-    OMP_NUM_THREADS="1",
-    OPENBLAS_NUM_THREADS="1",
-    TOKENIZERS_PARALLELISM="false",
-)
-
 from lorafactory.catalog import Catalog
-from lorafactory.ml_cli import infer
 from lorafactory.runner import run_once
+from lorafactory.runtimes import TRAINER_PINS, select_trainer_recipe
 from lorafactory.store import Store
-from lorafactory.unsloth_fixture import create_llama_fixture
+from lorafactory.unsloth_fixture import check_training, create_llama_fixture
 
 
 def run_job(store, job_id):
@@ -40,26 +32,51 @@ def run_job(store, job_id):
     return result["result"]
 
 
-def runtime(store):
-    for item in store.list("installation"):
-        if (
-            item.get("status") == "verified"
-            and item.get("recipe", {}).get("id") == "unsloth-mlx"
-        ):
-            probe = store.call("runtime_probe", {"id": item["id"]})
-            try:
-                return run_job(store, probe["id"])
-            except RuntimeError:
-                # The installation may have drifted or its pinned recipe may
-                # have changed. Preserve its failed probe and try a fresh one.
-                continue
-    params = {"id": "unsloth-mlx"}
-    preview = store.call("runtime_preview", params)
-    submitted = store.call("runtime_install", {**params, "digest": preview["digest"]})
-    return run_job(store, submitted["id"])
+def runtime(store, recipe):
+    """Install or re-probe only the selected recipe, without retrying another backend."""
+    existing = [
+        item
+        for item in store.list("installation")
+        if item["status"] == "verified" and item["recipe"]["id"] == recipe["id"]
+    ]
+    if len(existing) > 1:
+        raise ValueError(
+            "Multiple matching installations. Use a fresh scratch directory."
+        )
+    if existing:
+        submitted = store.call("runtime_probe", {"id": existing[0]["id"]})
+    else:
+        params = {"id": recipe["id"]}
+        preview = store.call("runtime_preview", params)
+        if preview["recipe"] != recipe:
+            raise ValueError("Trainer recipe changed before installation")
+        submitted = store.call(
+            "runtime_install", {**params, "digest": preview["digest"]}
+        )
+    item = run_job(store, submitted["id"])
+    if (
+        item["status"] != "verified"
+        or item["recipe"] != recipe
+        or (existing and item["id"] != existing[0]["id"])
+    ):
+        raise ValueError("Unexpected or unverified trainer installation")
+    probe = item["probes"][-1]["result"]
+    training = probe["training"]
+    delta = training["logit_max_abs_delta"]
+    if (
+        probe["device"] != recipe["device"]
+        or not probe.get("name")
+        or training["steps"] != 1
+        or not math.isfinite(delta)
+        or delta <= 0
+    ):
+        raise ValueError("Trainer failed device or one-step PEFT verification")
+    return item
 
 
 def verify_peft_logits(base, adapter):
+    from lorafactory.ml_cli import infer
+
     plain = infer(str(base), "question : hello", max_new_tokens=1)["logits"]
     adapted = infer(
         str(base), "question : hello", adapter=str(adapter), max_new_tokens=1
@@ -113,32 +130,51 @@ def add_training_data(store, catalog):
     return data, specialist
 
 
+def training_preset(installation, steps, selection, quantization="none"):
+    return dict(
+        trainer="unsloth",
+        installation_id=installation["id"],
+        device=installation["recipe"]["device"],
+        dtype="float16",
+        quantization=quantization,
+        steps=steps,
+        save_steps=1,
+        rank=4,
+        alpha=8,
+        max_length=64,
+        target_modules=["q_proj", "v_proj"],
+        selection=selection,
+    )
+
+
+def launch(store, payload):
+    plan = store.call("factory_preview", payload)["plan"]
+    if plan.get("rows") and not plan["rows"][0]["eligible"]:
+        raise RuntimeError(f"Preview blocked: {plan['rows'][0]['reasons']}")
+    runtime = plan["trainer_runtime"]
+    expected = payload["preset"]
+    if (
+        any(plan["preset"][k] != v for k, v in expected.items())
+        or runtime["device"] != expected["device"]
+        or runtime["id"] != expected["installation_id"]
+    ):
+        raise ValueError("Training preview changed the requested configuration")
+    batch = store.call("factory_launch", {**payload, "expected_digest": plan["digest"]})
+    (job,) = batch["jobs"]
+    if job["payload"]["plan"]["digest"] != plan["digest"]:
+        raise ValueError("Launched a different plan")
+    result = run_job(store, job["id"])
+    return {"job_id": job["id"], "plan_digest": plan["digest"], **result}
+
+
 def direct(store, base, specialist, installation, quantization):
     payload = {
         "method": "direct_sft",
         "target_ids": [base["id"]],
         "specialist_id": specialist["id"],
-        "preset": {
-            "trainer": "unsloth",
-            "installation_id": installation["id"],
-            "device": "mlx",
-            "quantization": quantization,
-            "rank": 4,
-            "alpha": 8,
-            "steps": 3,
-            "save_steps": 1,
-            "max_length": 64,
-            "target_modules": ["q_proj", "v_proj"],
-            "selection": "best_validation",
-        },
+        "preset": training_preset(installation, 3, "best_validation", quantization),
     }
-    plan = store.call("factory_preview", payload)["plan"]
-    if not plan["rows"][0]["eligible"]:
-        raise RuntimeError(f"Direct SFT preview blocked: {plan['rows'][0]['reasons']}")
-    batch = store.call("factory_launch", {**payload, "expected_digest": plan["digest"]})
-    job = batch["jobs"][0]
-    result = run_job(store, job["id"])
-    return {"job_id": job["id"], "plan_digest": plan["digest"], **result}
+    return launch(store, payload)
 
 
 def trans(store, data, base, source_adapter, target, installation):
@@ -165,146 +201,245 @@ def trans(store, data, base, source_adapter, target, installation):
             "threshold": 0.00001,
             "allow_truncated_teacher": True,
         },
-        "preset": {
-            "trainer": "unsloth",
-            "installation_id": installation["id"],
-            "device": "mlx",
-            "quantization": "none",
-            "steps": 2,
-            "save_steps": 1,
-            "rank": 4,
-            "alpha": 8,
-            "max_length": 64,
-            "target_modules": ["q_proj", "v_proj"],
-            "selection": "final",
-        },
+        "preset": training_preset(installation, 2, "final"),
     }
-    plan = store.call("factory_preview", params)["plan"]
-    queued = store.call("factory_launch", {**params, "expected_digest": plan["digest"]})
-    job = queued["jobs"][0]
-    return {"job_id": job["id"], **run_job(store, job["id"])}
+    return launch(store, params)
 
 
-def main():
+def check_result(
+    store, base_path, result, installation, quantization, steps, validation
+):
+    """Check measurements and the catalogued build against the actual connector."""
+    recipe = installation["recipe"]
+    training = result["training"]
+    check_training(training, recipe["device"], installation["id"])
+    losses = training["losses"]
+    if (
+        training["steps"] != steps
+        or len(losses) != steps
+        or not all(map(math.isfinite, losses))
+    ):
+        raise ValueError("Missing or non-finite training losses")
+    checks = store.call("checkpoints", {"id": result["job_id"]})["items"]
+    if [c["step"] for c in checks] != list(range(steps, 0, -1)) or any(
+        c["modes"] != recipe["recovery_modes"] for c in checks
+    ):
+        raise ValueError("Missing checkpoints or unexpected recovery modes")
+    selected = training["selected_step"]
+    if validation:
+        history = training["validation"]
+        if [v["step"] for v in history] != list(range(1, steps + 1)) or not all(
+            math.isfinite(v["validation_loss"]) for v in history
+        ):
+            raise ValueError("Missing or non-finite validation losses")
+        best = min(v["validation_loss"] for v in history)
+        if not any(
+            v["step"] == selected and v["validation_loss"] == best for v in history
+        ):
+            raise ValueError("Trainer did not select the lowest validation loss")
+    elif selected != steps:
+        raise ValueError("Trainer did not select the final checkpoint")
+    asset = Catalog(store).verify(result["asset"]["id"])
+    metadata = asset["metadata"]
+    if (
+        asset["kind"] != "adapter"
+        or asset["replica"]["status"] != "verified"
+        or metadata["training_device"] != recipe["device"]
+        or metadata["training_precision"] != "float16"
+        or metadata["training_quantization"] != quantization
+        or metadata["trainer_installation_id"] != installation["id"]
+        or metadata["selected_step"] != selected
+    ):
+        raise ValueError("Registered adapter differs from the training result")
+    return dict(
+        checkpoints=checks,
+        job_id=result["job_id"],
+        plan_digest=result["plan_digest"],
+        adapter_id=asset["id"],
+        training=training,
+        independent_peft_reload=verify_peft_logits(base_path, asset["replica"]["path"]),
+    )
+
+
+def recover(store, original, mode):
+    check = original["checkpoints"][-1]
+    command = dict(id=original["job_id"], step=check["step"], digest=check["digest"])
+    try:
+        store.call("recover_training", dict(command, mode="exact"))
+    except ValueError as exc:
+        if "Unavailable recovery mode" not in str(exc):
+            raise
+    else:
+        raise ValueError("Unsafe exact resume was offered")
+    job = store.call("recover_training", dict(command, mode=mode))
+    result = run_job(store, job["id"])
+    recovery = result["asset"]["metadata"]["recovery"]
+    if recovery["digest"] != check["digest"] or recovery["mode"] != mode:
+        raise ValueError("Incorrect recovery provenance")
+    if (
+        mode == "warm_start"
+        and result["training"]["losses"][0] == original["training"]["losses"][0]
+    ):
+        raise ValueError("Warm start did not change the initial training loss")
+    return dict(job_id=job["id"], plan_digest=original["plan_digest"], **result)
+
+
+def write_evidence(root, evidence):
+    path = root / "unsloth-evidence.json"
+    temporary = path.with_suffix(".json.tmp")
+    serialized = json.dumps(evidence, indent=2, allow_nan=False)
+    for prefix in {str(root), root.as_posix()}:
+        serialized = serialized.replace(json.dumps(prefix)[1:-1], "<scratch>")
+    temporary.write_text(serialized + "\n", encoding="utf-8")
+    temporary.replace(path)
+    return path
+
+
+def run_checks(root, recipe, args):
+    root.mkdir(parents=True, exist_ok=True)
+    os.environ.update(
+        HF_HOME=str(root / "fixture-hub"),
+        HF_HUB_OFFLINE="1",
+        TRANSFORMERS_OFFLINE="1",
+        HF_HUB_DISABLE_TELEMETRY="1",
+        OMP_NUM_THREADS="1",
+        OPENBLAS_NUM_THREADS="1",
+        TOKENIZERS_PARALLELISM="false",
+    )
+    store = Store(root / "data")
+    if any(
+        j["status"] in ("queued", "blocked", "running", "paused") for j in store.jobs()
+    ):
+        raise ValueError(
+            "Scratch workspace has unfinished jobs. Use a fresh directory."
+        )
+    catalog = Catalog(store)
+    evidence = dict(
+        status="running",
+        device=recipe["device"],
+        backend=recipe["id"],
+        requested_device=args.device,
+        platform=recipe["platform"],
+        python=recipe["python"].split()[0],
+        pins=recipe["packages"],
+        fixture="random tiny local Llama, 2 layers, 128 hidden size, float16",
+        direct_sft={},
+        caveat="Synthetic random model and examples exercise execution, not task quality or performance.",
+    )
+
+    def stage(name):
+        evidence["stage"] = name
+        write_evidence(root, evidence)
+        print(f"{recipe['id']} — {name}", file=sys.stderr, flush=True)
+
+    try:
+        stage("installation and one-step probe")
+        installation = runtime(store, recipe)
+        evidence.update(
+            runtime_installation=installation["id"],
+            probe=installation["probes"][-1]["result"],
+        )
+        stage("fixture")
+        fixture_root = root / "fixtures" / uuid.uuid4().hex
+        source_path = fixture_root / "source"
+        create_llama_fixture(source_path)
+        source = catalog.import_local(str(source_path), "model")
+        data, specialist = add_training_data(store, catalog)
+        evidence.update(
+            training_rows=len(data["train"]), validation_rows=len(data["validation"])
+        )
+        for quantization in ("none", "4bit"):
+            stage(f"direct_sft/{quantization}")
+            result = direct(store, source, specialist, installation, quantization)
+            evidence["direct_sft"][quantization] = check_result(
+                store, source_path, result, installation, quantization, 3, True
+            )
+        original = evidence["direct_sft"]["none"]
+        if args.recovery:
+            stage(args.recovery)
+            recovered = recover(store, original, args.recovery)
+            evidence[args.recovery] = dict(
+                parent=original["job_id"],
+                step=1,
+                exact_rejected=True,
+                **check_result(
+                    store, source_path, recovered, installation, "none", 3, True
+                ),
+            )
+        if args.trans:
+            stage("trans_lora")
+            target_path = fixture_root / "target"
+            create_llama_fixture(target_path, seed=32)
+            target = catalog.import_local(str(target_path), "model")
+            adapter = catalog.get_asset(original["adapter_id"])
+            transfer = trans(store, data, source, adapter, target, installation)
+            evidence["trans_lora"] = dict(
+                generated=transfer["generated"],
+                accepted=transfer["accepted"],
+                labelled=transfer["labelled"],
+                caveat="A permissive filter and truncated teacher outputs exercise the random fixture.",
+                **check_result(
+                    store, target_path, transfer, installation, "none", 2, False
+                ),
+            )
+    except (Exception, KeyboardInterrupt) as exc:
+        evidence.update(status="failed", error_type=type(exc).__name__)
+        write_evidence(root, evidence)
+        raise
+    evidence.update(status="succeeded", stage="complete")
+    path = write_evidence(root, evidence)
+    print(
+        json.dumps(
+            dict(
+                evidence=str(path),
+                device=recipe["device"],
+                backend=recipe["id"],
+                training_modes=list(evidence["direct_sft"]),
+                trans=args.trans,
+                recovery=args.recovery,
+            )
+        )
+    )
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scratch", help="Disposable, persistent output directory")
     parser.add_argument(
-        "--trans",
-        action="store_true",
-        help="Also run the synthetic Trans-LoRA workflow",
+        "--device",
+        choices=["auto", *TRAINER_PINS],
+        default="auto",
+        help="Require this accelerator. Auto selects the only compatible host recipe.",
     )
     parser.add_argument(
+        "--trans", action="store_true", help="Also verify Trans-LoRA target training"
+    )
+    recovery = parser.add_mutually_exclusive_group()
+    recovery.add_argument(
         "--warm-start",
-        action="store_true",
-        help="Start a new job from the first verified MLX checkpoint",
+        dest="recovery",
+        action="store_const",
+        const="warm_start",
+        help="Require adapter warm start from the first checkpoint",
     )
-    args = parser.parse_args()
-    root = Path(args.scratch).expanduser().resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    os.environ["HF_HOME"] = str(root / "fixture-hub")
-    store = Store(root / "data")
-    catalog = Catalog(store)
-    installation = runtime(store)
-    fixture_root = root / "fixtures" / uuid.uuid4().hex
-    source_path = fixture_root / "source"
-    create_llama_fixture(source_path)
-    source = catalog.import_local(str(source_path), "model")
-    data, specialist = add_training_data(store, catalog)
-    summaries = {}
-    direct_results = {}
-    for quantization in ("none", "4bit"):
-        result = direct(store, source, specialist, installation, quantization)
-        adapter = result["training"]["output"]
-        reload_check = verify_peft_logits(source_path, adapter)
-        training = result["training"]
-        checks = store.call("checkpoints", {"id": result["job_id"]})["items"]
-        assert [c["step"] for c in checks] == [3, 2, 1]
-        assert all(c["modes"] == ["warm_start", "restart"] for c in checks)
-        assert training["backend"] == "unsloth-mlx" and training["load_check"]["loaded"]
-        assert len(training["validation"]) == 3
-        assert (
-            training["selected_step"]
-            == min(training["validation"], key=lambda r: r["validation_loss"])["step"]
-        )
-        assert result["asset"]["metadata"]["training_quantization"] == quantization
-        summaries[quantization] = {
-            "checkpoints": checks,
-            "job_id": result["job_id"],
-            "plan_digest": result["plan_digest"],
-            "adapter_id": result["asset"]["id"],
-            "training": result["training"],
-            "independent_peft_reload": reload_check,
-        }
-        direct_results[quantization] = result
-    evidence = {
-        "fixture": "random tiny local Llama, 2 layers, 128 hidden size, float16",
-        "runtime_installation": installation["id"],
-        "probe": installation["probes"][-1]["result"],
-        "pins": installation["recipe"]["packages"],
-        "training_rows": len(data["train"]),
-        "validation_rows": len(data["validation"]),
-        "direct_sft": summaries,
-        "caveat": "Synthetic random model and examples exercise execution, not task quality or performance.",
-    }
-    if args.warm_start:
-        original = summaries["none"]
-        check = original["checkpoints"][-1]
-        command = dict(
-            id=original["job_id"], step=check["step"], digest=check["digest"]
-        )
-        try:
-            store.call("recover_training", dict(command, mode="exact"))
-        except ValueError as exc:
-            assert "Unavailable recovery mode" in str(exc)
-        else:
-            raise AssertionError("Unsafe exact resume was offered")
-        job = store.call("recover_training", dict(command, mode="warm_start"))
-        warmed = run_job(store, job["id"])
-        assert warmed["training"]["losses"][0] != original["training"]["losses"][0]
-        assert warmed["asset"]["metadata"]["recovery"]["digest"] == check["digest"]
-        evidence["warm_start"] = dict(
-            parent=original["job_id"],
-            step=check["step"],
-            job_id=job["id"],
-            exact_rejected=True,
-            training=warmed["training"],
-        )
-    if args.trans:
-        target_path = fixture_root / "target"
-        create_llama_fixture(target_path, seed=32)
-        target = catalog.import_local(str(target_path), "model")
-        transfer = trans(
-            store, data, source, direct_results["none"]["asset"], target, installation
-        )
-        evidence["trans_lora"] = {
-            "job_id": transfer["job_id"],
-            "adapter_id": transfer["asset"]["id"],
-            "training": transfer["training"],
-            "independent_peft_reload": verify_peft_logits(
-                target_path, transfer["training"]["output"]
-            ),
-            "generated": transfer["generated"],
-            "accepted": transfer["accepted"],
-            "labelled": transfer["labelled"],
-            "caveat": "A deliberately permissive filter and truncated teacher outputs exercise the random fixture.",
-        }
-    path = root / "unsloth-evidence.json"
-    temporary = path.with_suffix(".json.tmp")
-    temporary.write_text(
-        json.dumps(evidence, indent=2, allow_nan=False).replace(str(root), "<scratch>")
-        + "\n",
-        encoding="utf-8",
+    recovery.add_argument(
+        "--restart",
+        dest="recovery",
+        action="store_const",
+        const="restart",
+        help="Restart from the base using the first checkpoint's plan",
     )
-    temporary.replace(path)
-    print(
-        json.dumps(
-            {
-                "evidence": str(path),
-                "training_modes": list(summaries),
-                "trans": args.trans,
-            }
+    args = parser.parse_args(argv)
+    try:
+        recipe = select_trainer_recipe(args.device)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.recovery and args.recovery not in recipe["recovery_modes"]:
+        parser.error(
+            f"{recipe['id']} does not support {args.recovery}. Available modes: "
+            + ", ".join(recipe["recovery_modes"])
         )
-    )
+    run_checks(Path(args.scratch).expanduser().resolve(), recipe, args)
 
 
 if __name__ == "__main__":

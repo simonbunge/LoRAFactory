@@ -1,8 +1,25 @@
 """Run against a disposable installed package with real HTTP, stdio and client disconnect."""
 
-import json, os, secrets, socket, subprocess, sys, tempfile, time
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
+
 import httpx
+
+
+def entry_point(name):
+    command = shutil.which(name, path=str(Path(sys.executable).parent))
+    if not command:
+        raise RuntimeError(f"Missing installed entry point {name} in this environment")
+    return command
+
 
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
@@ -12,9 +29,8 @@ with tempfile.TemporaryDirectory() as tmp:
     env = dict(
         os.environ, LORAFACTORY_MCP_TOKEN=token, LORAFACTORY_MCP_SCOPES="read,run"
     )
-    binary = Path(sys.executable).parent
     app = subprocess.Popen(
-        [binary / "lorafactory", "--port", str(port), "--data-dir", tmp],
+        [entry_point("lorafactory"), "--port", str(port), "--data-dir", tmp],
         env=env,
         cwd=tmp,
         stdout=subprocess.DEVNULL,
@@ -41,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 },
             }
             call = subprocess.run(
-                [binary / "lorafactory-mcp", "--port", str(port)],
+                [entry_point("lorafactory-mcp"), "--port", str(port)],
                 input=json.dumps(packet) + "\n",
                 text=True,
                 capture_output=True,

@@ -19,7 +19,7 @@ Keep transport, application logic and execution separate inside one application.
 
 These are responsibility boundaries within a single project. Keep implementation choices local. Introduce storage incrementally as each feature needs it. Section 11 is a logical dictionary. Map concepts to physical storage with the simplest design that preserves identity, history and relationships.
 
-For a new repository, start with a small CPU-capable Transformers and PEFT path for local inference and SFT. Generate a tiny model and tokenizer locally for integration tests. Aim for Apple silicon support via MLX-LM and support a separately registered CUDA worker. Verify formats and capabilities for each combination. These are suggested connector choices under §12.3. Record alternatives and actual support in a compatibility table. Never assume one runtime can load another runtime’s adapter format.
+Use the implementation decisions in §13.7 for Unsloth training and the explicit CPU reference fixtures. Generate tiny models and tokenizers locally for integration tests. Exercise the shared [trainer check](TRAINER-CHECK.md) on each available accelerator. Verify formats and capabilities for each combination and record the results in [SUPPORT.md](SUPPORT.md). Never assume one runtime can load another runtime’s adapter format.
 
 ## M1 · Local foundation and catalogue
 

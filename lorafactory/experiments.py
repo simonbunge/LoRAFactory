@@ -187,7 +187,7 @@ def handle(store, action, p):
             if row["status"] not in allowed:
                 continue
             if row["status"] == "running":
-                stop_group(row["pid"])
+                stop_group(row["pid"], row["id"])
                 db.execute(
                     "UPDATE attempts SET status='cancelled',finished=? WHERE job_id=? AND attempt=?",
                     (time.time(), row["id"], row["attempt"]),

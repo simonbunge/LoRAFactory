@@ -1,21 +1,21 @@
 # LoRAFactory · acceptance and handover
 
-Baseline: specification v1.2. This is a working checklist for the implementing agent. All rows start pending. Keep the original criteria intact and update status and evidence as work proceeds.
+The criteria follow specification v1.2. Results apply to the configurations recorded below.
 
 ## Progress
 
-- Released the Unsloth trainer integration in LoRAFactory 0.2.0. Direct SFT and Trans-LoRA target fitting use the same default trainer. Cross-LoRA remains a projection.
-- Verified macOS 27.3 arm64, Apple M1 Max and Python 3.12.13. The full suite passed 92 tests. Installed-wheel training, a real browser launch, authenticated MCP plan parity, checkpoint warm start and independent PEFT reload all passed. The normal checkout workspace has a verified MLX installation.
-- [Unsloth hardware evidence and commands](evidence/unsloth.md) and [§13.7 implementation amendment](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026) describe the new release. The earlier [CPU release evidence](evidence/release.md) remains a historical record.
-- Next hardware action — Run the reviewed CUDA installation and 4-bit fixture on a Linux x86-64 NVIDIA host. No NVIDIA device was available locally. Live services, remote ML, production models and the remaining product gaps in [SUPPORT.md](SUPPORT.md) remain unverified.
+- LoRAFactory 0.2.1 uses shared runtime recipes in the UI, validation, command-line checks and browser verification. [Agent instructions](TRAINER-CHECK.md) apply to both accelerators. See [§13.7](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026) for the decision and rationale.
+- The [application checks](evidence/release.md) passed 126 tests in the lightweight environment and 138 with ML enabled on macOS 27.3 arm64, Apple M1 Max, Python 3.12.13. An isolated wheel passed offline browser and authenticated MCP tests.
+- [Hardware results](evidence/unsloth.md) cover real MLX training with automatic and explicit selection. Linux and Windows CUDA package resolution passed. No NVIDIA GPU was available. Next, run `uv run --locked --extra ml python scripts/check_unsloth.py .local/trainer-check --device cuda --trans --restart` on each NVIDIA host. Broader product limits are listed in [SUPPORT.md](SUPPORT.md).
 
-### Trainer amendment · 0.2.0
+### Cross-platform training · 0.2.1
 
 | Check | Status | Evidence |
 |---|---|---|
+| Device selection and verification | Passed | [Automatic selection](evidence/unsloth-auto.json) and explicit MLX both ran on the Apple GPU. tests/test_unsloth_smoke.py and tests/test_cuda_visibility.py exercise host selection, device visibility, failure reporting and refusal to switch devices using doubles. |
 | Unsloth installation and device contract | Passed | [Real MLX probe](evidence/unsloth-mlx.json) trained and loaded an adapter on the Mac. tests/test_trainer_runtime.py covers retirement, isolation, inventory and simulated drift. |
 | Direct SFT, validation and 4-bit loading | Passed | [Three steps per mode](evidence/unsloth-mlx.json) with explicit split, lowest validation loss, exact native factor comparison and independent CPU PEFT reload. |
-| Recovery with the correct capabilities | Passed | First-step warm start completed. Exact mode was rejected on MLX. tests/test_unsloth_plans.py covers both job types and altered snapshots. |
+| Recovery with the correct capabilities | Passed | First-step warm start and restart from the base completed. Exact mode was rejected on MLX. tests/test_unsloth_plans.py covers both job types and altered snapshots. |
 | Trans-LoRA target fitting | Passed | Two teacher-labelled rows, fresh MLX target adapter and independent changed-logit check in the [installed-wheel workflow](evidence/unsloth.md). |
 | Web and MCP | Passed | [Real browser job](evidence/unsloth-browser.json) used the identical authenticated MCP preview. The job completed after the browser exited. |
 | NVIDIA CUDA | Blocked | Requires physical NVIDIA hardware. [Verification procedure](evidence/unsloth.md#remaining-hardware-verification) and [resolved dependencies](evidence/unsloth-packages.json). CUDA unit tests use doubles. |

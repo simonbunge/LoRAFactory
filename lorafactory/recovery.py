@@ -8,6 +8,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from .catalog import manifest
+from .runtimes import recovery_modes
 from .store import encode
 
 ACTIONS = {"checkpoints": "read", "recover_training": "run"}
@@ -139,9 +140,9 @@ def handle(store, action, p):
                 "step"
             ) != int(step):
                 continue
-            modes = ["restart"]
-            if meta["device"] == "mlx":
-                modes.insert(0, "warm_start")
+            if meta.get("device") != config["preset"].get("device"):
+                continue
+            modes = recovery_modes(meta["device"])
         else:
             modes = ["warm_start", "restart"]
             if (
