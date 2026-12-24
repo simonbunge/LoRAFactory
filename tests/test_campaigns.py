@@ -222,6 +222,18 @@ def test_bulk_tick_checkpoints_once_only_when_progress_changes(setup, monkeypatc
     assert writes == [campaign["id"]]
 
 
+def test_retired_campaign_branch_is_not_converted_to_sft(setup):
+    store = setup[0]
+    _, _, campaign = submit(store, list(entries(setup)), 7)
+    campaign["entries"][0]["training"]["plan"]["method"] = "cross_lora"
+    campaigns._write(store, campaign)
+    campaigns.tick(store)
+    retired, ordinary = store.get(campaign["id"])["entries"]
+    assert retired["status"] == "blocked" and "retired" in retired["error"]
+    assert ordinary["phase"] == "probe_result"
+    assert [job["action"] for job in store.jobs()] == ["benchmark_probe"]
+
+
 def test_retry_submitted_campaign_after_reviewed_input_changes(setup):
     store, _, _, _, specialist, _, _, _, _ = setup
     combined, _ = entries(setup)

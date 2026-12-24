@@ -1,6 +1,6 @@
 # LoRAFactory · implementation sequence
 
-Use this guide with specification v1.2. Implement every section, including behaviours without a numbered acceptance scenario. Milestones establish order and verification points. Continue automatically after each one.
+Use this guide with specification v1.2 and its [0.5.1 retirement amendment](RETIREMENT.md). Implement every section, including behaviours without a numbered acceptance scenario. Milestones establish order and verification points. Continue automatically after each one.
 
 ## Engineering defaults
 
@@ -14,7 +14,7 @@ Keep transport, application logic and execution separate inside one application.
 | Interfaces | HTTP, MCP, scheduler callbacks and progress events calling the same services |
 | Persistence | SQLite migrations, transactions, content manifests, cache locations and retained files |
 | Execution | Resource reservations, subprocess lifecycle, worker communication and stage recovery |
-| Connectors | Provider-specific acquisition, installation, training, transfer, inference, harness, runner and scoring behaviour |
+| Connectors | Provider-specific acquisition, installation, training, adapter import, inference, harness, runner and scoring behaviour |
 | Browser | PrimeVue screens, selection state, previews, event rendering and the Perspective component |
 
 These are responsibility boundaries within a single project. Keep implementation choices local. Introduce storage incrementally as each feature needs it. Section 11 is a logical dictionary. Map concepts to physical storage with the simplest design that preserves identity, history and relationships.
@@ -53,23 +53,9 @@ Run the trainer in its own pinned environment. Capture metrics, save checkpoints
 
 **Demonstrate.** Train a tiny adapter through the real trainer. Reload it independently and verify a change in target outputs or logits under controlled conditions. Compare against the unadapted target on held-out cases. Quality improvement is an empirical result and is never a test prerequisite. Exercise a two-base batch and a checkpoint interruption.
 
-## M4 · Transfer adapters to new bases
+## M4 · Retired transfer methods
 
-**Read §§4.4–4.7, 6.4, 7, 10 and 11.3.** Implement the shared source-to-target preview, per-method input validation, resource estimates, frozen manifests, stage evidence and recovery before adding the two execution paths.
-
-### Cross-LoRA
-
-Consult the paper linked in §4.5. Implement rank-truncated weight decomposition, subspace alignment and projection for explicit supported tensor mappings. Record input and output shapes, separate decomposition and adapter ranks, precision, scaling, module coverage and error diagnostics. Check dimensional consistency before execution. If a heterogeneous mapping is underspecified, identify the missing rule and keep that pair unsupported until verified.
-
-Validate against an independent small numerical reference, including a known projection and an incompatible pair. Exercise a real compatible pair and verify that the target loads the exported adapter. Include a supported unequal-shape case where the mapping has been validated. Treat missing heterogeneous support as a documented gap. Copying, reshaping, padding or renaming source weights does not implement Cross-LoRA.
-
-### Trans-LoRA
-
-Consult the paper linked in §4.6. Add optional kit preparation to source SFT and independent kit import. Train and validate the discriminator on real and synthetic task inputs. Retain permitted demonstrations, filter settings and provenance. Ensure kit preparation failure cannot invalidate an otherwise successful source SFT run.
-
-Implement generation, discriminator rejection sampling, overlap checks, source-adapter teacher labelling, frozen synthetic data and fresh target SFT. Track quotas and stage costs. Release model memory between stages when needed. Resume from verified intermediate artifacts after an interruption. Never substitute generator completions for missing teacher answers.
-
-**Demonstrate.** Complete one real small transfer through each path. Exercise missing mappings, missing discriminator, budget exhaustion and kit reuse across targets. For one target, direct SFT, Cross-LoRA, Trans-LoRA and a shared control yield 12 trials at three repetitions. Report source-model comparisons separately. Preserve the option to benchmark both transfers without direct SFT when original task data is unavailable.
+Cross-LoRA and Trans-LoRA are retired from production. Preserve existing adapters, historical records, results and lineage. Follow [retirement and upgrade guidance](RETIREMENT.md). The planned replacement portability method is described in [the roadmap](Stimmgabel-Roadmap.md).
 
 ## M5 · Complete experiments, runtime coverage and analysis
 
@@ -91,7 +77,7 @@ Implement generation, discriminator rejection sampling, overlap checks, source-a
 2. Build publication preview with file diff, provenance, visibility, licence, private-data exclusions and expected remote head. Execute only after an explicit action bound to that preview. Verify conditional writes, conflicts and recovery from a lost acknowledgement against an isolated test service. Never push a real repository as part of acceptance.
 3. Audit all screens in §1.2 and every MCP operation in §10.2. Use authenticated Streamable HTTP for MCP and provide a thin stdio bridge for local clients where useful. Route both through the same application instance so the bridge cannot start a second scheduler. Confirm one shared implementation of scopes, validation, idempotency, audit events, cancellation and error handling. Finish backup, restore, retention and recovery.
 4. Package the application and install the built distribution into a clean environment. Verify local launch and the offline interface using the installed package. Check the browser asset manifest, relative paths, WebAssembly loading and absence of external requests. Use a disposable test browser when available. Never control the operator’s personal browser.
-5. Complete [ACCEPTANCE.md](ACCEPTANCE.md). Document launch, configuration, supported runtimes, the first comparison, training and transfer prerequisites, MCP setup, backup and known gaps. Provide exact commands that worked in the tested environment.
+5. Complete [ACCEPTANCE.md](ACCEPTANCE.md). Document launch, configuration, supported runtimes, the first comparison, training and import prerequisites, MCP setup, backup and known gaps. Provide exact commands that worked in the tested environment.
 
 ## Verification and final handover
 
@@ -100,10 +86,10 @@ Maintain a fast offline suite plus separately selectable connector and hardware 
 | Evidence | What it can establish |
 |---|---|
 | Unit and contract tests | Planner counts, state transitions, scoring arithmetic, invalid inputs and provider error handling |
-| Local process integration | Real API and MCP traffic, persistence, recovery, training, inference and transfer on small fixtures |
+| Local process integration | Real API and MCP traffic, persistence, recovery, training and inference with trained and imported adapters on small fixtures |
 | Packaged browser checks | Usable controls, grid and chart rendering, view restoration and offline asset loading |
 | Hardware and live integration checks | Only the runtime, model, format, hardware or service combination actually exercised |
 
-Record failed and unavailable checks separately. Use mocks for controlled error paths and external side effects. A mock cannot prove successful training, numerical transfer, activation, visual rendering or hardware support. If a dependency is unavailable, complete the implementation and all feasible checks, leave an executable verification command and mark the affected requirement unverified.
+Record failed and unavailable checks separately. Use mocks for controlled error paths and external side effects. A mock cannot prove successful training, activation, visual rendering or hardware support. If a dependency is unavailable, complete the implementation and all feasible checks, leave an executable verification command and mark the affected requirement unverified.
 
 A release is complete when the user can operate the §1.2 workflows, each §10.2 action is supported, every applicable documented behaviour has evidence, and the 31 acceptance scenarios pass. A green unit suite alone cannot establish release readiness. Return a precise partial status if anything remains.

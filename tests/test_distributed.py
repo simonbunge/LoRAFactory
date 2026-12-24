@@ -37,33 +37,69 @@ def submit(owner, details):
     return owner.command("remote_execute", dict(details, digest=preview["digest"]))
 
 
-def test_preparing_a_teacher_does_not_send_benchmark_holdouts(fleet):
+@pytest.mark.parametrize(
+    "operation, params",
+    [
+        ("factory_preview", {"target_ids": [], "method": "cross_lora"}),
+        ("factory_launch", {"target_ids": [], "method": "trans_lora"}),
+        ("factory_preview", {"target_ids": [], "prepare_kit": True}),
+        ("trans_kit_prepare", {}),
+        ("trans_launch", {}),
+    ],
+)
+def test_retired_operations_are_rejected_before_remote_assignment(
+    fleet, operation, params
+):
     owner, _, _ = fleet
-    data = owner.put("prepared_data", {"train": [{"input": "a"}, {"input": "b"}]})
-    mix = owner.put("training_mix", {"items": [{"data_id": data["id"]}]})
-    cases = owner.put("benchmark_workload", {"cases": [{"input": "holdout"}]})
-    training = dict(
-        target_ids=[], mix_id=mix["id"], prepare_kit=True, authorised_retention=True
+    with pytest.raises(ValueError, match="retired"):
+        owner.command("remote_preview", request(operation, params))
+    assert not owner.jobs()
+
+
+@pytest.mark.parametrize(
+    "source_operation, source_params",
+    [
+        ("factory_launch", {"method": "cross_lora"}),
+        ("factory_launch", {"method": "direct_sft", "prepare_kit": True}),
+        ("trans_launch", {}),
+    ],
+)
+def test_remote_recovery_rejects_retired_parent_checkpoint(
+    fleet, source_operation, source_params
+):
+    owner, _, _ = fleet
+    job = owner.enqueue(
+        "remote_execute", {"worker_id": "alpha", "operation": "factory_launch"}
     )
-    records = owner.command("remote_preview", request("factory_preview", training))[
-        "outbound"
-    ]["records"]
-    assert {r["id"]: r["rows"] for r in records} == {mix["id"]: 1, data["id"]: 2}
-    kit = dict(
-        data_id=data["id"],
-        source_base_id="",
-        source_adapter_id="",
-        authorised_retention=True,
-    )
-    records = owner.command("remote_preview", request("trans_kit_preview", kit))[
-        "outbound"
-    ]["records"]
-    assert [r["id"] for r in records] == [data["id"]]
-    transfer = dict(target_ids=[], kit_id="")
-    records = owner.command("remote_preview", request("trans_preview", transfer))[
-        "outbound"
-    ]["records"]
-    assert [r["id"] for r in records] == [cases["id"]]
+    legacy = {
+        "worker_id": "alpha",
+        "operation": source_operation,
+        "params": source_params,
+    }
+    checkpoint = {
+        "child_id": "child",
+        "step": 2,
+        "digest": "a" * 64,
+        "modes": ["exact"],
+    }
+    with owner.db(True) as db:
+        db.execute(
+            "UPDATE jobs SET status='succeeded',result=?,payload=? WHERE id=?",
+            (json.dumps({"checkpoints": [checkpoint]}), json.dumps(legacy), job["id"]),
+        )
+    with pytest.raises(ValueError, match="retired"):
+        owner.command(
+            "remote_preview",
+            request(
+                "recover_training",
+                {
+                    "id": checkpoint["child_id"],
+                    "step": checkpoint["step"],
+                    "digest": checkpoint["digest"],
+                    "mode": "exact",
+                },
+            ),
+        )
 
 
 def test_listener_has_no_control_plane_and_worker_receives_no_owner_session(fleet):

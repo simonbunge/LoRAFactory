@@ -35,9 +35,6 @@ def test_validation_selection_and_chain(tmp_path):
     options = dict(
         mix_id=mix["id"],
         target_ids=[base["id"]],
-        prepare_kit=True,
-        authorised_retention=True,
-        kit_settings={"synthetic_count": 1},
         preset=dict(
             trainer="cpu_reference", selection="best_validation", steps=3, save_steps=1
         ),
@@ -52,14 +49,6 @@ def test_validation_selection_and_chain(tmp_path):
         training["selected_step"]
         == min(training["validation"], key=lambda x: x["validation_loss"])["step"]
     )
-    assert run_once(s) is None
-    child = s.job(job["result"]["kit_job_id"])
-    assert child["parent"] == job["id"] and child["status"] == "blocked"
-    assert "approval" in child["message"]
     asset = job["result"]["asset"]
     review_store_outputs(s, [job["id"]], "adapter", 1)
-    child = run_once(s)
-    assert child["parent"] == job["id"] and child["status"] == "failed"
-    assert "synthetic_count" in child["error"]
-    assert s.job(job["id"])["status"] == "succeeded"
     Catalog(s).resolve_verified(asset["id"], asset["revision"])

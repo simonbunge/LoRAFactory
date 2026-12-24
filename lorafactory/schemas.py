@@ -10,8 +10,6 @@ INTERNAL = {
     "benchmark_trial",
     "benchmark_score_judge",
     "factory_train",
-    "trans_kit_job",
-    "trans_run",
     "conversion_job",
 }
 FIELDS = {}
@@ -89,7 +87,7 @@ define("mix_create", "items ?name ?draws ?seed")
 define("specialist_create", "?name ?objective ?mix_id ?source_adapter_id")
 define(
     "factory_preview factory_launch",
-    "target_ids ?method ?mix_id ?specialist_id ?source_adapter_id ?source_base_id ?kit_id ?preset ?cross_mapping ?settings ?seeds ?variations ?prepare_kit ?kit_settings ?authorised_retention ?expected_digest",
+    "target_ids ?method ?mix_id ?specialist_id ?preset ?seeds ?variations ?expected_digest",
 )
 define(
     "conversion_preview conversion_launch",
@@ -97,18 +95,6 @@ define(
 )
 define("recover_training", "id step digest mode")
 define("trans_kit_export transfer_kit_inspect", "kit_id")
-define(
-    "trans_kit_preview trans_kit_prepare",
-    "source_base_id source_adapter_id data_id authorised_retention ?settings ?expected_digest",
-)
-define(
-    "trans_kit_import_preview trans_kit_import",
-    "path source_base_id source_adapter_id authorised_retention validation_cases ?expected_digest",
-)
-define(
-    "trans_preview trans_launch",
-    "kit_id target_ids ?settings ?generator_id ?preset ?method ?specialist_id ?expected_digest",
-)
 define("benchmark_workload_create", "name cases ?mode")
 define("benchmark_multiple_choice_import", "name release split cases")
 define(
@@ -138,11 +124,11 @@ TYPES = {}
 for kind, fields in [
     (
         list,
-        "bases engines workloads adapters harnesses generation_presets seeds variations include exclude cases validation_cases entries items cross_mapping target_ids kinds files group_by tags",
+        "bases engines workloads adapters harnesses generation_presets seeds variations include exclude cases entries items target_ids kinds files group_by tags",
     ),
     (
         dict,
-        "params requirements provenance preview inputs layout preset settings kit_settings mapping rule filters review",
+        "params requirements provenance preview inputs layout preset settings mapping rule filters review",
     ),
     (
         int,
@@ -150,7 +136,7 @@ for kind, fields in [
     ),
     (
         bool,
-        "linked prepare_kit high_performance allow enabled drop_invalid deduplicate authorised_retention",
+        "linked high_performance allow enabled drop_invalid deduplicate",
     ),
     (float, "validation_fraction timeout before tolerance"),
     (object, "evidence"),

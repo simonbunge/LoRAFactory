@@ -2,12 +2,12 @@
 const workerOperations = new Set((
   'runtime_preview runtime_install runtime_probe runtime_retire runtime_score ' +
   'engine_releases engine_pin_release engine_install_preview engine_install engine_preview engine_start engine_save engine_stop ' +
-  'engine_restart engine_delete engine_uninstall_preview engine_uninstall factory_preview factory_launch trans_kit_preview ' +
-  'trans_kit_prepare trans_preview trans_launch benchmark_probe benchmark_isolation_probe benchmark_preview benchmark_freeze ' +
+  'engine_restart engine_delete engine_uninstall_preview engine_uninstall factory_preview factory_launch ' +
+  'benchmark_probe benchmark_isolation_probe benchmark_preview benchmark_freeze ' +
   'benchmark_launch conversion_preview conversion_launch data_tokens recover_training stage_assets'
 ).split(' '));
 const submittedOperations = new Set((
-  'runtime_install runtime_probe runtime_score engine_install engine_pin_release factory_launch trans_launch trans_kit_prepare ' +
+  'runtime_install runtime_probe runtime_score engine_install engine_pin_release factory_launch ' +
   'benchmark_probe benchmark_isolation_probe benchmark_launch recover_training conversion_launch stage_assets'
 ).split(' '));
 window.ExecutionView = {
@@ -26,7 +26,7 @@ window.ExecutionView = {
       this.remoteInventory = {};
       this.error = this.message = '';
       this.runtimePreview = this.engineInstallPreview = this.enginePinJob = this.engineUninstallReview = null;
-      this.factoryPlan = this.kitPlan = this.experimentPreview = this.conversionPlan = null;
+      this.factoryPlan = this.experimentPreview = this.conversionPlan = null;
       this.selectedEngineServer = this.engineServerLog = this.engineReleaseError = '';
       this.engineForm.tag = this.engineForm.target = '';
       this.engineTargets = [];
@@ -79,7 +79,7 @@ window.ExecutionView = {
       const job = await this.request('/api/remote_execute',{...body,digest:review.digest});
       if (submittedOperations.has(operation)) {
         if (operation === 'benchmark_launch') return {count:this.experiments.find(e => e.id === params.id)?.plan.counts.trials, jobs:[job.id]};
-        if (operation === 'factory_launch' || operation === 'trans_launch') return {jobs:[job]};
+        if (operation === 'factory_launch') return {jobs:[job]};
         return job;
       }
       this.awaitingWorker++;

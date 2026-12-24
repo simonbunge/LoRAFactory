@@ -44,37 +44,6 @@ def hidden(store, db, kind):
     return staging | hidden_db(db, kind)
 
 
-def kit_dependency(db, job):
-    """Return the release state of an adapter used by an automatic follow-up."""
-    if not job.get("parent"):
-        return None
-    payload = job["payload"]
-    if job["action"] == "trans_kit_job":
-        adapter = payload["plan"]["adapter"]["id"]
-    elif (
-        job["action"] == "remote_execute"
-        and payload.get("operation") == "trans_kit_prepare"
-    ):
-        adapter = payload["params"]["source_adapter_id"]
-    else:
-        return None
-    candidate = db.execute(
-        """SELECT status FROM approval_candidates
-           WHERE kind='adapter' AND output_id=? AND job_id=?""",
-        (adapter, job["parent"]),
-    ).fetchone()
-    if candidate:
-        return candidate[0]
-    # Legacy approved inputs have no candidate. Never consume an abandoned
-    # staging record if the producing attempt failed before registration.
-    if db.execute(
-        "SELECT 1 FROM unreleased_outputs WHERE kind='adapter' AND output_id=?",
-        (adapter,),
-    ).fetchone():
-        return "unavailable"
-    return None
-
-
 def finish(db, job, contributor):
     from .approvals import register_db
 

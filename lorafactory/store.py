@@ -12,6 +12,8 @@ import uuid
 from importlib import import_module
 from pathlib import Path
 
+from . import retirement
+
 MODULES = (
     "catalog",
     "benchmark",
@@ -77,6 +79,10 @@ def unpack(row):
     for key in ("dependencies", "payload", "result"):
         if d.get(key):
             d[key] = json.loads(d[key])
+    if "action" in d and "payload" in d:
+        retired = retirement.reason(d["action"], d["payload"])
+        if retired:
+            d["retired_reason"] = retired
     return d
 
 
@@ -273,6 +279,7 @@ class Store:
 
     def insert_job(self, db, uid, action, payload, actor, parent, dependencies=None):
         """Insert a validated assignment within the caller's transaction."""
+        retirement.reject(action, payload)
         now = time.time()
         worker = payload.get("worker_id") or "local"
         db.execute(
@@ -322,6 +329,7 @@ class Store:
             self.event(db, job_id, message)
 
     def call(self, action, p):
+        retirement.reject(action, p)
         return handler(action).handle(self, action, p)
 
     def command(self, action, p, actor="owner", scopes=("*",), key=None):
@@ -338,7 +346,13 @@ class Store:
             {"admin", "*"}
         )
         try:
+            retirement.reject(action, p)
             access.authorize(self, action, p, actor, scopes)
+            if action == "recover_training" or (
+                action == "control" and p.get("action") in ("retry", "resume")
+            ):
+                original = self.job(p["id"])
+                retirement.reject(original["action"], original["payload"])
             result = self._command(action, p, actor, scopes, key)
             return access.filter_result(self, action, result)
         finally:

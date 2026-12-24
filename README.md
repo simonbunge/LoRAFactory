@@ -1,6 +1,8 @@
 # LoRAFactory
 
-A central workspace for training, transferring and evaluating LoRA adapters on the server or on registered workers. Unsloth is the default trainer. LoRA and 4-bit LoRA have been verified with a tiny local Llama on Apple Silicon and [Linux with an NVIDIA RTX PRO 2000 Blackwell](evidence/unsloth-cuda-linux.md). The Windows CUDA recipe resolves; physical Windows verification is pending. See [support and gaps](SUPPORT.md) before using other models or hardware.
+A central workspace for training and evaluating LoRA adapters on the server or on registered workers. Unsloth is the default trainer. LoRA and 4-bit LoRA have been verified with a tiny local Llama on Apple Silicon and [Linux with an NVIDIA RTX PRO 2000 Blackwell](evidence/unsloth-cuda-linux.md). The Windows CUDA recipe resolves; physical Windows verification is pending. See [support and gaps](SUPPORT.md) before using other models or hardware.
+
+**Upgrading from 0.5.0 or earlier?** Read the [upgrade guide](RETIREMENT.md) before starting 0.5.1. Finish active transfer jobs first. Direct SFT and benchmarking of existing adapters remain available.
 
 ## Start
 
@@ -34,7 +36,7 @@ Regular users can run training and benchmarks on their own registered machines. 
 
 1. Open **Runtimes** and choose the Unsloth recipe for the local accelerator. On a new workspace choose **Review**, inspect the pinned recipe, then install. The first install needs access to PyPI and, for Windows CUDA, the PyTorch wheel directories, or a populated cache. It creates a separate uv environment and trains one step on a temporary random model. It checks the exported adapter on CPU and discards the fixture. Allow time for initial kernel compilation. The main application still needs its `ml` extra. After upgrading from 0.2.0, choose **Probe** to verify an existing installation against the updated launcher.
 2. Use a trusted floating-point model directory with a tokenizer and safetensors. Choose **Factory → Direct SFT**, the target, mix or specialist, Unsloth, device and verified installation. Choose **4-bit** for in-memory base quantisation or leave it off. Review the length limit, target modules, validation and save interval. Preview, then launch eligible jobs.
-3. Follow **Jobs** for progress, validation, checkpoint choices and failures. After independent reload and an effect check, inspect the adapter in **Approvals**. An administrator must approve it before it appears in **Library**. Use the same trainer controls for Trans-LoRA after preparing a kit. Cross-LoRA uses projection.
+3. Follow **Jobs** for progress, validation, checkpoint choices and failures. After independent reload and an effect check, inspect the adapter in **Approvals**. An administrator must approve it before it appears in **Library**.
 
 See [trainer settings and rationale](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026), [Factory operations](FACTORY.md) and [real Mac verification](evidence/unsloth.md). Choose the execution machine before reviewing the trainer and the plan. An existing installation can be probed again after a connector update. A dependency pin change requires a fresh install.
 
@@ -47,7 +49,7 @@ Each release and target lives under `<data-dir>/engines/`. For file formats, edi
 ## First comparison
 
 1. Put a trusted local causal model with tokenizer and safetensors weights, a PEFT adapter and a JSONL training file in separate paths under the imports folder shown in Settings. Library → Import asset previews an absolute path. Confirm each pinned snapshot. A linked copy stays at its original location. Jobs shows capture, verification and failures.
-2. To train a new adapter, start with rows like `{"prompt":"question one","completion":"yes"}`. In Factory inspect the fields, prepare the slice, inspect the loss mask, create a weighted mix and save a specialist. Choose Direct SFT and one or more targets. Review the resolved modules, settings and exclusions. For the small GPT-2 regression fixture explicitly select the CPU reference trainer and `c_attn`. Submit and open Jobs. [Factory details](FACTORY.md) cover the two transfer workflows.
+2. To train a new adapter, start with rows like `{"prompt":"question one","completion":"yes"}`. In Factory inspect the fields, prepare the slice, inspect the loss mask, create a weighted mix and save a specialist. Choose Direct SFT and one or more targets. Review the resolved modules, settings and exclusions. For the small GPT-2 regression fixture explicitly select the CPU reference trainer and `c_attn`. Submit and open Jobs. [Factory details](FACTORY.md) cover production and historical adapter records.
 3. For a new training run, have an administrator review and approve the adapter. In Library inspect the adapter. Bind an imported adapter to the correct base if needed, then run its activation probe for the selected engine. Review the probe job before launching a comparison.
 4. In Workloads create held-out cases with stable IDs. A minimal case list is `[{"id":"held-1","prompt":"test","expected":"yes","max_new_tokens":1}]`. Keep evaluation prompts separate from training. In Experiments choose the base, adapter, engine and workload. Preview, review exclusions, freeze, then launch. The unadapted target is the control. Monitor or pause dispatch in Experiments.
 5. In Approvals have an administrator inspect and release the control and adapted observations. In Results choose the experiment, pin a baseline, filter and group observations in Perspective and calculate server analysis. Inspect paired deltas, unmatched rows, retained outputs and score passes. Save the layout to reopen it later. CSV exports contain trial facts. Raw outputs require an explicit request in JSON export.
@@ -55,14 +57,14 @@ Each release and target lives under `<data-dir>/engines/`. For file formats, edi
 
 ## Run the miniature workflow
 
-Use a new path for every run. This CPU reference workflow generates tiny random weights locally, runs all three methods and creates a separate inspectable workspace. It requires no accounts, downloads of model weights or provider calls.
+Use a new path for every run. This CPU reference workflow generates tiny random weights locally, runs Direct SFT and an imported-adapter comparison and creates a separate inspectable workspace. It requires no accounts, downloads of model weights or provider calls.
 
 ```sh
-uv run --locked --extra ml python scripts/check_three_methods.py .local/my-fixture
+uv run --locked --extra ml python scripts/check_sft_import.py .local/my-fixture
 uv run --locked --extra ml lorafactory --data-dir .local/my-fixture/data --port 8791
 ```
 
-Open Results at [port 8791](http://127.0.0.1:8791). The disposable check verifies private visibility and approves only its own expected outputs. This experiment checks execution and matching. The permissive discriminator threshold and truncated teacher outputs are explicit fixture choices. Do not draw conclusions about task quality from its scores.
+Open Results at [port 8791](http://127.0.0.1:8791). The disposable check verifies private visibility and approves only its own expected outputs. This experiment checks execution and matching. Do not draw conclusions about task quality from its scores.
 
 ## MCP and workers
 
@@ -80,7 +82,7 @@ Optional profiles use OpenAI-compatible providers with model enumeration and JSO
 
 ## Recovery and retention
 
-A lost attempt becomes failed. Review the logs before retrying frozen inputs. Resuming a paused transfer with an unchanged budget reuses verified stages and can pause again. Change the budget through a new preview. For Unsloth MLX, Jobs offers warm start and restart. The CUDA connector supports restart only. Exact recovery is restricted to compatible earlier checkpoints from the CPU reference trainer with final-step selection. Warm start loads only the delta. Restart starts from the target base. Lowest-validation-loss selection requires a validation split. Recovery options follow the verified trainer's capabilities.
+A lost attempt becomes failed. Review the logs before retrying frozen inputs. For Unsloth MLX, Jobs offers warm start and restart. The CUDA connector supports restart only. Exact recovery is restricted to compatible earlier checkpoints from the CPU reference trainer with final-step selection. Warm start loads only the delta. Restart starts from the target base. Lowest-validation-loss selection requires a validation split. Recovery options follow the verified trainer's capabilities.
 
 Library eviction keeps provenance. Settings previews cleanup of terminal-job logs. A backup includes managed outputs, private data, logs, local imports and SQLite. Keep backups private and preserve linked originals separately. Stop the owner first. Use a **new** backup path outside the workspace. Restore only a trusted backup at the original path after moving the current directory aside.
 
@@ -99,7 +101,7 @@ Use the [agent instructions](TRAINER-CHECK.md) for a hardware test with a fresh 
 uv run --locked --extra ml python scripts/check_unsloth.py .local/trainer-check --device auto
 ```
 
-Auto selects the only compatible host recipe and verifies it with real training. Require a specific device with `--device cuda` or `--device mlx`. The test stops on a mismatch. Add `--trans` for target fitting and `--restart` for recovery. Use `--warm-start` instead of restart if the trainer supports it. The optional `tests/browser_unsloth_check.py` takes the same workspace and follows the verified device. The report is in `.local/trainer-check/unsloth-evidence.json`.
+Auto selects the only compatible host recipe and verifies it with real training. Require a specific device with `--device cuda` or `--device mlx`. The test stops on a mismatch. Add `--restart` for recovery. Use `--warm-start` instead of restart if the trainer supports it. The optional `tests/browser_unsloth_check.py` takes the same workspace and follows the verified device. The report is in `.local/trainer-check/unsloth-evidence.json`.
 
 Run the independent regression checks separately.
 

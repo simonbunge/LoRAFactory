@@ -6,7 +6,7 @@ from importlib.metadata import version
 
 import psutil
 
-from . import hardware
+from . import hardware, retirement
 from .runner import control
 from .schemas import public_actions as actions
 
@@ -44,11 +44,22 @@ def machine(store):
     )
 
 
+def _snapshot(data):
+    snapshot = json.loads(data)
+    if "capabilities" in snapshot:
+        snapshot["capabilities"] = [
+            op
+            for op in snapshot["capabilities"]
+            if op not in retirement.RETIRED_ACTIONS
+        ]
+    return snapshot
+
+
 def workers(store):
     with store.db() as db:
         return [machine(store)] + [
             {
-                **json.loads(row["snapshot"]),
+                **_snapshot(row["snapshot"]),
                 "id": row["id"],
                 "heartbeat": row["heartbeat"],
                 "status": "online"

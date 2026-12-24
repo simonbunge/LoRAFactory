@@ -20,7 +20,7 @@ from _benchmark_fixture import fixture_paths  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("base", nargs="?", help="Local base model directory")
-parser.add_argument("--fixture", help="Three-method fixture evidence JSON")
+parser.add_argument("--fixture", help="SFT and imported-adapter fixture evidence JSON")
 args = parser.parse_args()
 if bool(args.base) == bool(args.fixture):
     parser.error("supply BASE or --fixture")

@@ -275,38 +275,6 @@ def test_successful_outputs_of_partial_batch_stay_reviewable_during_retry(tmp_pa
     assert store.get(trial["id"]) == trial
 
 
-def test_rejection_cancels_only_the_matching_kit(fixture):
-    from lorafactory import runner
-
-    store, adapter, _, _, job, _ = fixture
-    with store.db(True) as db:
-        store.insert_job(
-            db,
-            "held-kit",
-            "trans_kit_job",
-            {"plan": {"adapter": {"id": adapter["id"]}}},
-            "owner",
-            job["id"],
-        )
-    other = store.enqueue("worker_probe", {"worker_id": "local"})
-    assert runner.claim(store)["id"] == other["id"]
-    assert store.job("held-kit")["status"] == "blocked"
-    runner.finish(store, store.job(other["id"]), "succeeded")
-    call(
-        store,
-        "owner",
-        "approval_decide",
-        {
-            "items": [{"kind": "adapter", "output_id": adapter["id"]}],
-            "decision": "rejected",
-            "reason": "Unsuitable teacher",
-        },
-    )
-    assert runner.claim(store) is None
-    assert store.job("held-kit")["status"] == "cancelled"
-    assert "rejected" in store.job("held-kit")["message"]
-
-
 @pytest.mark.parametrize("kind", ["benchmark", "adapter"])
 def test_private_upload_between_visibility_and_listing_stays_hidden(
     tmp_path, monkeypatch, kind

@@ -1,4 +1,4 @@
-"""Resolve the local target and adapter in a generated three-method fixture."""
+"""Resolve the local target and adapter in a generated SFT and imported-adapter fixture."""
 
 import json
 from pathlib import Path

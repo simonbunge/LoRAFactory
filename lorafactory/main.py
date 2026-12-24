@@ -21,6 +21,7 @@ from mcp.server.fastmcp import FastMCP
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import accounts, engine_installs, engines, users
+from .retirement import MESSAGE, RETIRED_ACTIONS
 from .runner import reconcile, run_once
 from .schemas import model, public_actions
 from .store import Conflict, Store, redact
@@ -422,6 +423,8 @@ def create_app(
 
     @app.post("/api/{action}")
     def command(action: str, request: Request, p: dict = Body(...)):
+        if action in RETIRED_ACTIONS:
+            raise HTTPException(410, MESSAGE)
         if action not in public_actions():
             raise HTTPException(404, "Unknown operation")
         try:

@@ -168,24 +168,7 @@ def test_remote_cpu_training_artifact_checkpoints_and_paired_benchmark(
                 assert (
                     user_call("approval_get", item)["candidate"]["status"] == "pending"
                 )
-                kit_id = result["children"][0]["result"]["kit_job_id"]
-                assert not poll(client, identity, worker)
-                held = user_call("job", {"id": kit_id})["job"]
-                assert held["status"] == "blocked" and "approval" in held["message"]
-                assert held["worker"] == identity and held["parent"] == queued["id"]
-                assert (
-                    held["payload"]["params"]["source_adapter_id"] == item["output_id"]
-                )
-                assert not worker.list("transfer_kit") and not centre.list(
-                    "transfer_kit"
-                )
                 review_store_outputs(centre, [queued["id"]], "adapter", 1)
-                assert poll(client, identity, worker)
-                kit = user_call("job", {"id": kit_id})["job"]
-                assert kit["status"] == "succeeded", kit["message"]
-                assert (
-                    centre.list("transfer_kit")[0]["adapter"]["id"] == item["output_id"]
-                )
             if operation == "benchmark_launch":
                 review_store_outputs(centre, [queued["id"]], "benchmark", 2)
             return result
@@ -193,9 +176,6 @@ def test_remote_cpu_training_artifact_checkpoints_and_paired_benchmark(
         training = {
             "target_ids": [base["id"]],
             "specialist_id": specialist["id"],
-            "prepare_kit": True,
-            "authorised_retention": True,
-            "kit_settings": {"demonstrations": 2, "synthetic_count": 20},
             "preset": {"trainer": "cpu_reference", "steps": 2, "save_steps": 1},
         }
         assert member.post("/api/factory_launch", json=training).status_code == 403

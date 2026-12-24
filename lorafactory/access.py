@@ -8,7 +8,7 @@ from .store import local
 # can become available just by being added to the worker protocol.
 MEMBER_OPERATIONS = frozenset(
     """
-    factory_preview factory_launch trans_preview trans_launch trans_kit_preview trans_kit_prepare
+    factory_preview factory_launch
     benchmark_preview benchmark_freeze benchmark_launch benchmark_probe benchmark_isolation_probe
     recover_training data_tokens
 """.split()
@@ -23,7 +23,7 @@ MEMBER_ACTIONS = frozenset(
 )
 LOCAL_EXECUTION = frozenset(
     """
-    factory_launch trans_launch trans_kit_prepare conversion_launch recover_training
+    factory_launch conversion_launch recover_training
     benchmark_launch benchmark_probe benchmark_isolation_probe experiment_control
     benchmark_score benchmark_isolation_failure runtime_score
 """.split()

@@ -142,13 +142,11 @@ def test_mask_and_truncation():
         unsloth_jobs.examples(Tokenizer(), rows, 2)
 
 
-@pytest.mark.parametrize("action", ["factory_train", "trans_run"])
-def test_native_checkpoint_recovery_and_changed_snapshot(tmp_path, action):
+def test_native_checkpoint_recovery_and_changed_snapshot(tmp_path):
     s = Store(tmp_path)
     plan = {"method": "direct_sft", "digest": "frozen"}
-    job = s.enqueue(action, {"plan": plan})
-    group = "training" if action == "factory_train" else "transfers"
-    root = s.root / group / job["id"] / "attempt-1"
+    job = s.enqueue("factory_train", {"plan": plan})
+    root = s.root / "training" / job["id"] / "attempt-1"
     native = root / "native" / "checkpoint-1"
     native.mkdir(parents=True)
     config = dict(

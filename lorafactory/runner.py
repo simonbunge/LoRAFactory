@@ -10,7 +10,7 @@ import traceback
 
 import psutil
 
-from . import access, release_gate
+from . import access, retirement
 from .store import PauseJob, Store, encode, handler, local, redact, unpack
 
 _WINDOWS = sys.platform == "win32"
@@ -34,6 +34,10 @@ def claim(store, worker="local", capacity=None, allowed=None, only_id=None):
             job = unpack(row)
             if only_id and job["id"] != only_id:
                 continue
+            retired = retirement.queued_reason(db, job)
+            if retired:
+                retirement.cancel(store, db, job["id"], retired)
+                continue
             if job["action"] == "hub_download":
                 if transfers >= 2:
                     continue
@@ -46,9 +50,6 @@ def claim(store, worker="local", capacity=None, allowed=None, only_id=None):
                 if worker == "local"
                 else None
             )
-            approval = release_gate.kit_dependency(db, job)
-            if approval in ("rejected", "unavailable"):
-                denied = f"Source adapter {approval}. Kit preparation cancelled."
             if denied:
                 db.execute(
                     "UPDATE jobs SET status='cancelled',message=?,updated=? WHERE id=?",
@@ -56,9 +57,7 @@ def claim(store, worker="local", capacity=None, allowed=None, only_id=None):
                 )
                 store.event(db, job["id"], denied)
                 continue
-            reason = (
-                "Waiting for source adapter approval" if approval == "pending" else ""
-            )
+            reason = ""
             for dep in job["dependencies"]:
                 status = db.execute(
                     "SELECT status FROM jobs WHERE id=?", (dep,)
@@ -249,6 +248,8 @@ def stop_group(pid, job_id):
 
 
 def reconcile(store, startup=False):
+    if startup:
+        retirement.cancel_pending(store)
     with store.db() as db:
         rows = db.execute(
             "SELECT * FROM jobs WHERE status='running' AND (lease<? OR (worker='local' AND ?))",
@@ -290,6 +291,10 @@ def control(store, id, action):
     allowed, status = choices[action]
     with store.db(True) as db:
         row = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
+        if row and action in ("retry", "resume"):
+            retired = retirement.queued_reason(db, unpack(row))
+            if retired:
+                raise ValueError(retired)
         if not row or row["status"] not in allowed:
             raise ValueError(f"Job must be in {allowed} for {action}")
         if row["status"] == "running":
@@ -314,6 +319,7 @@ def child(store, id, attempt):
     try:
         if job["attempt"] != attempt or job["status"] != "running":
             return
+        retirement.reject(job["action"], job["payload"])
         result = handler(job["action"]).execute(
             store, job["action"], job["payload"], id
         )

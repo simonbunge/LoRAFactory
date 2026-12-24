@@ -261,7 +261,13 @@ def test_contributions_are_job_scoped_and_counted_once(workspace):
     bob = user(store, "Bob")
     training = store.enqueue("factory_train", {"plan": {"method": "direct_sft"}})
     trial = store.enqueue("benchmark_trial", {})
-    projected = store.enqueue("factory_train", {"plan": {"method": "cross_lora"}})
+    # A projection created before retirement must not gain training credit.
+    projected = store.enqueue("factory_train", {"plan": {"method": "direct_sft"}})
+    with store.db(True) as db:
+        db.execute(
+            "UPDATE jobs SET payload=json_set(payload,'$.plan.method','cross_lora') WHERE id=?",
+            (projected["id"],),
+        )
     with pytest.raises(ValueError, match="completed"):
         users.credit(store, alice["id"], "training", training["id"])
     with store.db(True) as db:

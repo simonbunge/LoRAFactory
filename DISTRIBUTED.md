@@ -58,7 +58,7 @@ Review the file manifests, record counts, target and parameters before approving
 
 An administrator can stage an individual verified Library asset. A worker caches verified copies by identity. Inputs stream from managed or linked replicas and outputs return to centre-controlled paths. A worker reads its assigned data, so revocation cannot erase data it already received. A lease authorises an individual attempt. The centre rejects late completions, and a disconnected worker stops supervised work after renewal failure. Multi-host storage is independent. Retain the worker directory for managed services, frozen experiments and same-worker recovery.
 
-With **Prepare a Trans-LoRA kit** enabled, Direct SFT queues a follow-up on the same machine. Keep the worker directory and authorised training inputs available. Preparation waits for approval of that exact adapter. Rejecting it cancels preparation. Direct SFT and kit preparation do not require the benchmark holdout. A later Trans-LoRA transfer includes the holdout for overlap detection.
+Cross-LoRA and Trans-LoRA execution is retired. Review [upgrade guidance](RETIREMENT.md) before restarting a centre or worker with pending historical work.
 
 ## Review and release
 
@@ -68,7 +68,7 @@ An approved adapter becomes available in the Library and eligible as an input. A
 
 If a worker completes only part of a batch, review the successful outputs as usual. A retry does not invalidate candidates from the earlier attempt.
 
-The profile counts successful Direct SFT and Trans-LoRA jobs, plus completed benchmark trials including controls. A projection, probe, warm-up, scoring pass, failed attempt or duplicate delivery earns no separate credit. Attribution follows the machine contributor recorded at submission, independently of the review decision. Configure a local contributor explicitly in **Users** if desired.
+The profile counts successful Direct SFT jobs and historical successful Trans-LoRA jobs, plus completed benchmark trials including controls. A projection, probe, warm-up, scoring pass, failed attempt or duplicate delivery earns no separate credit. Attribution follows the machine contributor recorded at submission, independently of the review decision. Configure a local contributor explicitly in **Users** if desired.
 
 ## Bulk server campaigns
 

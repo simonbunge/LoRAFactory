@@ -137,11 +137,6 @@ def test_child_tree_uploads_outputs_and_never_runs_unrelated_jobs(
                 str(source), "adapter", metadata={"target_base_id": "base"}
             )
             store.put("benchmark_result", {"job_id": only_id, "result": "ok"})
-            followup = store.enqueue("trans_kit_job", {})
-            with store.db(True) as db:
-                db.execute(
-                    "UPDATE jobs SET parent=? WHERE id=?", (only_id, followup["id"])
-                )
         with store.db(True) as db:
             db.execute(
                 "UPDATE jobs SET status='succeeded',result='{}' WHERE id=?", (only_id,)
@@ -157,7 +152,7 @@ def test_child_tree_uploads_outputs_and_never_runs_unrelated_jobs(
         store,
         cancel,
     )
-    assert len(calls) == 2 and unrelated["id"] not in calls
+    assert calls == [parent["id"]] and unrelated["id"] not in calls
     assert all(item["status"] == "succeeded" for item in result["children"])
     assert store.job(unrelated["id"])["status"] == "queued"
     assert result["records"][0]["kind"] == "benchmark_result"
@@ -205,9 +200,7 @@ def test_failed_child_reports_failure_and_retains_produced_asset(
     assert len(result["assets"]) == 1 and "failed" in result["error"]
 
 
-def test_checkpoints_upload_and_cross_lora_does_not_invent_checkpoints(
-    context, monkeypatch
-):
+def test_checkpoints_upload(context, monkeypatch):
     store, seen = context
     parent = store.enqueue("factory_train", {"plan": {"method": "direct_sft"}})
     monkeypatch.setattr(store, "command", lambda *a, **k: {"jobs": [parent]})
@@ -242,17 +235,6 @@ def test_checkpoints_upload_and_cross_lora_does_not_invent_checkpoints(
     assert result["checkpoints"][0]["digest"] == digest
     assert result["checkpoints"][0]["child_id"] == parent["id"]
     assert len([row for row in seen if isinstance(row, tuple)]) == 1
-    assert (
-        worker_operations._checkpoints(
-            store,
-            [{"action": "factory_train", "method": "cross_lora"}],
-            None,
-            "node",
-            remote("stage_assets"),
-            threading.Event(),
-        )
-        == []
-    )
 
 
 def test_historical_workload_ids_and_hf_metadata_are_preserved(context, monkeypatch):
@@ -380,40 +362,6 @@ def test_retransmitted_successful_child_reuploads_existing_asset(
     assert len([row for row in seen if isinstance(row, tuple)]) == 1
 
 
-def test_stage_files_are_checked_and_uploaded_with_semantic_digest(
-    context, monkeypatch
-):
-    import hashlib
-
-    from lorafactory.store import encode
-
-    store, seen = context
-    stage = store.root / "transfers" / "generated.json"
-    stage.parent.mkdir(parents=True)
-    data = {"records": [{"candidate": "hello"}], "accepted": []}
-    digest = hashlib.sha256(encode(data).encode()).hexdigest()
-    stage.write_text(
-        encode({"result": data, "result_digest": digest, "inputs_digest": "original"})
-    )
-    record = store.put(
-        "transfer_stage", {"artifact_path": str(stage), "artifact_digest": digest}
-    )
-    items = worker_operations._stage_artifacts(
-        store, [record], None, "node", remote("stage_assets"), threading.Event()
-    )
-    assert items[0]["record_id"] == record["id"]
-    assert items[0]["field"] == "artifact_path"
-    assert items[0]["artifact_digest"] == digest
-    assert items[0]["pointer"]["is_file"]
-    assert items[0]["pointer"]["manifest"] == manifest(stage)
-    assert len(seen) == 1
-    stage.write_text(encode({"result": {"tampered": True}, "result_digest": digest}))
-    with pytest.raises(ValueError, match="digest changed"):
-        worker_operations._stage_artifacts(
-            store, [record], None, "node", remote("stage_assets"), threading.Event()
-        )
-
-
 def test_child_events_are_returned_and_credential_values_redacted(context, monkeypatch):
     store, _ = context
     child = store.enqueue("conversion_job", {})
@@ -442,3 +390,21 @@ def test_child_events_are_returned_and_credential_values_redacted(context, monke
     )
     assert any("hf_model [redacted]" in event["message"] for event in result["events"])
     assert not result["events_truncated"]
+
+
+@pytest.mark.parametrize(
+    "op, params",
+    [
+        ("trans_kit_prepare", {}),
+        ("trans_launch", {}),
+        ("factory_launch", {"method": "cross_lora"}),
+        ("factory_launch", {"method": "direct_sft", "prepare_kit": True}),
+    ],
+)
+def test_worker_rejects_retired_operations_before_download(context, op, params):
+    store, seen = context
+    with pytest.raises(ValueError, match="retired"):
+        worker_operations.execute(
+            None, "node", remote(op, params), store, threading.Event()
+        )
+    assert seen == []

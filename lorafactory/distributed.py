@@ -2,7 +2,7 @@
 
 import json
 
-from . import access, hardware, users
+from . import access, hardware, retirement, users
 from .benchmark import digest
 from .catalog import Catalog
 from .store import Conflict, encode
@@ -51,9 +51,6 @@ def _inputs(store, op, params):
             elif kind == "training_mix":
                 for part in row["items"]:
                     record("prepared_data", part["data_id"])
-            elif kind == "transfer_kit":
-                asset(row["source"]["id"])
-                asset(row["adapter"]["id"])
 
     def asset(uid):
         if not uid or uid in assets:
@@ -79,9 +76,6 @@ def _inputs(store, op, params):
         "model_id",
         "adapter_id",
         "base_id",
-        "source_base_id",
-        "source_adapter_id",
-        "generator_id",
         "adapter_a",
         "adapter_b",
         "dataset_id",
@@ -94,16 +88,10 @@ def _inputs(store, op, params):
         ("data_id", "prepared_data"),
         ("specialist_id", "specialist"),
         ("mix_id", "training_mix"),
-        ("kit_id", "transfer_kit"),
     ):
         record(kind, params.get(key))
     for item in params.get("workloads") or []:
         record("benchmark_workload", uid(item))
-    # Only transfer checks generated examples against the full holdout.
-    # Direct training and teacher kit preparation do not need those cases.
-    if op in ("trans_preview", "trans_launch") or params.get("method") == "trans_lora":
-        for item in store.list("benchmark_workload"):
-            record("benchmark_workload", item["id"])
     summaries = []
     for row in records.values():
         summaries.append(
@@ -118,7 +106,6 @@ def _inputs(store, op, params):
                         "train",
                         "validation",
                         "cases",
-                        "demonstrations",
                         "items",
                     )
                 ),
@@ -156,6 +143,7 @@ def preview(store, p):
 
     op = p["operation"]
     params = p["params"]
+    retirement.reject(op, params)
     if op not in OPERATIONS or not isinstance(params, dict):
         raise ValueError("Unsupported remote operation or parameters")
     if op == "stage_assets":
@@ -175,8 +163,6 @@ def preview(store, p):
     if op in (
         "factory_launch",
         "conversion_launch",
-        "trans_launch",
-        "trans_kit_prepare",
     ) and not params.get("expected_digest"):
         raise ValueError("Review a worker-specific preview first")
     if op == "benchmark_freeze" and not params.get("expected_manifest_hash"):
@@ -203,8 +189,10 @@ def preview(store, p):
             elif experiment.get("remote_snapshot") != worker["snapshot_id"]:
                 reasons.append("Worker snapshot changed. Freeze a new experiment.")
         if op == "recover_training":
-            if not any(
-                j["worker"] == worker["id"]
+            matching = [
+                j
+                for j in store.jobs()
+                if j["worker"] == worker["id"]
                 and j["action"] == "remote_execute"
                 and any(
                     c["child_id"] == params["id"]
@@ -213,8 +201,13 @@ def preview(store, p):
                     and params["mode"] in c["modes"]
                     for c in (j.get("result") or {}).get("checkpoints", [])
                 )
-                for j in store.jobs()
-            ):
+            ]
+            for source in matching:
+                original = source["payload"]
+                retirement.reject(
+                    original.get("operation", ""), original.get("params") or {}
+                )
+            if not matching:
                 reasons.append("Select a retained checkpoint from this worker")
         candidates.append((worker, reasons))
     if not candidates:
@@ -286,71 +279,8 @@ def _expected_trials(exp):
     }
 
 
-def _kit_followups(job, result):
-    """Keep automatic kit preparation on the producing worker after review."""
-    import uuid
-
-    outbound = job["payload"]
-    action = outbound["operation"]
-    params = outbound["params"]
-    tasks = {}
-    for child in result["children"]:
-        summary = child.get("result") or {}
-        if child["status"] != "succeeded" or not summary.get("kit_plan_digest"):
-            continue
-        if (
-            action == "factory_launch"
-            and params.get("prepare_kit")
-            and params.get("authorised_retention")
-        ):
-            previews = result["response"]["jobs"]
-        elif action == "recover_training":
-            previews = [result["response"]]
-        else:
-            raise ValueError("Kit preparation was not requested")
-        training = next((j for j in previews if j["id"] == child["id"]), None)
-        asset = next(
-            (
-                a
-                for a in result["assets"]
-                if a["metadata"].get("training_job_id") == child["id"]
-            ),
-            None,
-        )
-        if not training or not asset or training["action"] != "factory_train":
-            raise ValueError("Kit preparation needs its own trained adapter")
-        plan = training["payload"]["plan"]
-        kit = plan.get("kit_preparation") or {}
-        if not kit.get("authorised_retention") or plan["method"] != "direct_sft":
-            raise ValueError("Kit preparation was not authorised")
-        details = dict(
-            data_id=kit["data_id"],
-            settings=kit["settings"],
-            authorised_retention=True,
-            source_base_id=asset["metadata"]["target_base_id"],
-            source_adapter_id=asset["id"],
-            expected_digest=summary["kit_plan_digest"],
-        )
-        # The original assignment already staged these inputs. Do not grant
-        # any additional downloads. The worker revalidates the exact plan.
-        uid = uuid.uuid4().hex
-        summary["kit_job_id"] = uid
-        tasks[uid] = dict(
-            worker_id=job["worker"],
-            snapshot_id=outbound["snapshot_id"],
-            user_id=outbound.get("user_id"),
-            operation="trans_kit_prepare",
-            params=details,
-            requirements={},
-            assets=[],
-            records=[],
-        )
-    return tasks
-
-
 def accept(store, job, report, pending):
     """Prepare files first. Commit metadata and credits with the fenced attempt."""
-    import hashlib
     import re
     import uuid
 
@@ -358,6 +288,7 @@ def accept(store, job, report, pending):
     from .worker_operations import OUTPUT_KINDS
 
     payload = job["payload"]
+    retirement.reject("remote_execute", payload)
     op, params = payload["operation"], payload["params"]
     worker = job["worker"]
     provenance = {"remote_worker": worker, "remote_snapshot": payload["snapshot_id"]}
@@ -368,7 +299,7 @@ def accept(store, job, report, pending):
     records = report.get("records", [])
     saved = []
     credits = []
-    training = op in ("factory_launch", "trans_launch", "recover_training")
+    training = op in ("factory_launch", "recover_training")
     allowed_assets = training or op == "conversion_launch"
     if report.get("assets") and not allowed_assets:
         raise ValueError("This operation cannot return assets")
@@ -440,16 +371,9 @@ def accept(store, job, report, pending):
             ):
                 raise ValueError("Unexpected score pass")
             saved.append({**row, **provenance})
-        elif kind in (
-            "transfer_kit",
-            "transfer_stage",
-            "derived_dataset",
-            "factory_batch",
-        ):
-            if not training and op != "trans_kit_prepare":
+        elif kind == "factory_batch":
+            if not training:
                 raise ValueError("Unexpected production record")
-            if kind == "transfer_kit" and op != "trans_kit_prepare":
-                raise ValueError("Kit preparation requires a released adapter")
             saved.append(row)
         # Never import another machine's runtime, engine, or local probe records.
     if op == "benchmark_freeze" and len(saved) != 1:
@@ -459,16 +383,14 @@ def accept(store, job, report, pending):
     training_ids = set()
     seen.clear()
     for child in children:
+        if training:
+            retirement.reject(child["action"], child)
         check_id(child["id"])
         if child["status"] != "succeeded":
             if not report.get("error"):
                 raise ValueError("Worker reported an unsuccessful child")
             continue
-        if (
-            training
-            and child["action"] in ("factory_train", "trans_run")
-            and child.get("method") != "cross_lora"
-        ):
+        if training and child["action"] == "factory_train":
             training_ids.add(child["id"])
             credits.append(("training", child["id"]))
         if (
@@ -492,37 +414,13 @@ def accept(store, job, report, pending):
         pending.append(destination)
         return destination
 
-    stages = {
-        r["id"]: r
-        for r in saved
-        if r["kind"] == "transfer_stage" and r.get("artifact_path")
-    }
-    for item in report.get("artifacts", []):
-        stage = stages.pop(item["record_id"])
-        pointer = item["pointer"]
-        if (
-            item["field"] != "artifact_path"
-            or not pointer["is_file"]
-            or len(pointer["manifest"]["files"]) != 1
-        ):
-            raise ValueError("Invalid transfer-stage artifact")
-        directory = receive(pointer, "remote/stages")
-        path = directory / pointer["manifest"]["files"][0]["path"]
-        body = json.loads(path.read_text(encoding="utf-8"))
-        actual = hashlib.sha256(encode(body["result"]).encode()).hexdigest()
-        if (
-            not actual
-            == stage["artifact_digest"]
-            == item["artifact_digest"]
-            == body["result_digest"]
-        ):
-            raise ValueError("Transfer stage content changed")
-        stage["artifact_path"] = str(path)
-    if stages:
-        raise ValueError("Missing transfer stage evidence")
+    if report.get("artifacts"):
+        raise ValueError("Transfer stage uploads are retired")
     registrations = []
     for item in report.get("assets", []):
         desc = item["descriptor"]
+        if training:
+            retirement.reject("factory_train", desc.get("metadata", {}))
         if training and desc["kind"] != "adapter":
             raise ValueError("Training can only return an adapter")
         if item["pointer"]["manifest"] != desc["manifest"]:
@@ -542,8 +440,6 @@ def accept(store, job, report, pending):
             | {"path": str(destination)}
         )
 
-    followups = _kit_followups(job, result)
-
     def commit(db, user_id):
         from .approvals import register_db
 
@@ -552,10 +448,6 @@ def accept(store, job, report, pending):
         for asset in result["assets"]:
             if asset["kind"] == "adapter":
                 register_db(db, job, "adapter", asset["id"], user_id)
-        for uid, payload in followups.items():
-            store.insert_job(
-                db, uid, "remote_execute", payload, job["actor"], job["id"]
-            )
         for row in saved:
             if exp:
                 old = db.execute(

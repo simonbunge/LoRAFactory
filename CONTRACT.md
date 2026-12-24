@@ -10,7 +10,7 @@ For example, use the catalog_preview tool with arguments like the following, sub
 {"params":{"kind":"model","path":"/absolute/workspace/imports/model"}}
 ```
 
-Pass the same fields and preview.manifest.digest as expected_digest to catalog_import, with request_key outside params. Factory and transfer plans similarly bind expected_digest. Experiments use expected_manifest_hash. Publication requires the complete reviewed preview and the publish scope.
+Pass the same fields and preview.manifest.digest as expected_digest to catalog_import, with request_key outside params. Factory plans similarly bind expected_digest. Experiments use expected_manifest_hash. Publication requires the complete reviewed preview and the publish scope.
 
 ## Account access and execution
 
@@ -19,6 +19,10 @@ The private owner console assumes a trusted local administrator. On the optional
 Scopes in the index apply to the owner's MCP configuration. The account portal also checks the user's current role and ownership. List available commands with `actions`. Regular users can send a reviewed `remote_preview` through `remote_execute` for their own workers. First review the transfer digest, then inspect the returned worker plan before a separate launch. A user cannot execute on `local` or grant themselves administrator privileges. An account token is displayed only when issued. Token issue does not accept an idempotency key.
 
 Use `approval_list` and `approval_get` to inspect pending evidence. An administrator passes an array of exact `{kind, output_id}` items to `approval_decide` with decision `approved` or `rejected`. Include a reason for rejection. Ordinary lookup, scoring and export require released results. To run server batches, call `campaign_preview` and send the same inputs plus its `digest` to `campaign_submit`. Inspect progress through `campaign_get` and stop unfinished work through `campaign_cancel`.
+
+## Historical production records
+
+Direct SFT is the only supported Factory method. A request for retired production receives an explicit error. The removed HTTP operations return 410 and are absent from MCP discovery. Historical jobs include `retired_reason` where applicable. Existing kit inspection and export remain read-only. See the [upgrade guide](RETIREMENT.md).
 
 ## Navigation and capability checks
 
@@ -33,7 +37,7 @@ Use `approval_list` and `approval_get` to inspect pending evidence. An administr
 | Library | Browse, import, verify, bind, inspect lineage and evict | tests/test_catalog.py, tests/test_service.py |
 | Runtimes | Workers, recipe preview, installation, probing, conversion and retirement | tests/test_workers.py, tests/test_service.py, tests/test_conversion.py, tests/test_trainer_runtime.py, scripts/check_unsloth.py |
 | Engines | Review [GitHub releases and launch commands](ENGINES.md), install isolated versions, supervise local inference servers, retrieve logs and use the selected instance for benchmarks | tests/test_engine_servers.py, tests/test_engine_installs.py, tests/browser_engines_check.py |
-| Factory | Prepare data, define a specialist, train, transfer, inspect and recover | tests/test_factory.py, tests/test_validation.py, tests/test_cross_integration.py, scripts/check_three_methods.py, scripts/check_trans_reuse.py, tests/test_unsloth_plans.py, tests/browser_unsloth_check.py |
+| Factory | Prepare data, define a specialist, train with Direct SFT, inspect and recover | tests/test_factory.py, tests/test_validation.py, tests/test_retirement.py, scripts/check_sft_import.py, tests/test_unsloth_plans.py |
 | Workloads | [Curate versioned cases](WORKLOADS.md), JSON exchange, multiple-choice imports, performance and scoring | tests/test_workloads.py, tests/browser_workloads_check.py, tests/test_benchmark.py, scripts/check_performance.py |
 | Experiments | Eligibility and exclusions, freeze, dispatch, clone, pause and retry | tests/test_experiments.py, tests/browser_comparison_check.py |
 | Results | Saved layouts, retained cases, secondary scoring, metrics and exports | tests/test_analysis.py, tests/test_benchmark.py, tests/browser_comparison_check.py |
@@ -49,6 +53,9 @@ Fields with ? are optional. The connector validates method-specific fields withi
 
 | Command | Scope | Common parameters |
 |---|---|---|
+| `account_issue` | admin | id |
+| `account_list` | admin | — |
+| `account_revoke` | admin | id |
 | `account_issue` | admin | id |
 | `account_list` | admin | — |
 | `account_revoke` | admin | id |
@@ -116,8 +123,8 @@ Fields with ? are optional. The connector validates method-specific fields withi
 | `engine_uninstall_preview` | read | id |
 | `events` | read | ?after ?job_id |
 | `experiment_control` | run | id action |
-| `factory_launch` | run | target_ids ?method ?mix_id ?specialist_id ?source_adapter_id ?source_base_id ?kit_id ?preset ?cross_mapping ?settings ?seeds ?variations ?prepare_kit ?kit_settings ?authorised_retention ?expected_digest |
-| `factory_preview` | read | target_ids ?method ?mix_id ?specialist_id ?source_adapter_id ?source_base_id ?kit_id ?preset ?cross_mapping ?settings ?seeds ?variations ?prepare_kit ?kit_settings ?authorised_retention ?expected_digest |
+| `factory_launch` | run | target_ids ?method ?mix_id ?specialist_id ?preset ?seeds ?variations ?expected_digest |
+| `factory_preview` | read | target_ids ?method ?mix_id ?specialist_id ?preset ?seeds ?variations ?expected_digest |
 | `finding_disposition` | write | id disposition |
 | `finding_list` | read | — |
 | `hub_download` | run | preview ?high_performance |
@@ -146,12 +153,6 @@ Fields with ? are optional. The connector validates method-specific fields withi
 | `state` | read | — |
 | `storage` | read | — |
 | `trans_kit_export` | read | kit_id |
-| `trans_kit_import` | write | path source_base_id source_adapter_id authorised_retention validation_cases ?expected_digest |
-| `trans_kit_import_preview` | read | path source_base_id source_adapter_id authorised_retention validation_cases ?expected_digest |
-| `trans_kit_prepare` | run | source_base_id source_adapter_id data_id authorised_retention ?settings ?expected_digest |
-| `trans_kit_preview` | read | source_base_id source_adapter_id data_id authorised_retention ?settings ?expected_digest |
-| `trans_launch` | run | kit_id target_ids ?settings ?generator_id ?preset ?method ?specialist_id ?expected_digest |
-| `trans_preview` | read | kit_id target_ids ?settings ?generator_id ?preset ?method ?specialist_id ?expected_digest |
 | `transfer_kit_inspect` | read | kit_id |
 | `trial_detail` | read | id |
 | `user_disable` | admin | id |

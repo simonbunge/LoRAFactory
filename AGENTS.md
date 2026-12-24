@@ -1,6 +1,6 @@
 # LoRAFactory · coding agent instructions
 
-**Build the working application described in [LoRAFactory.md](LoRAFactory.md), version 1.2.** Deliver the source, usable web UI, MCP interface, packaged assets, automated tests and operating instructions. Continue through the full build. A plan, a scaffold, a mock dashboard or a successful first milestone is an intermediate result.
+**Build the working application described in [LoRAFactory.md](LoRAFactory.md), version 1.2, as amended by the [0.5.1 retirement decision](RETIREMENT.md).** Deliver the source, usable web UI, MCP interface, packaged assets, automated tests and operating instructions. Continue through the full build. A plan, a scaffold, a mock dashboard or a successful first milestone is an intermediate result.
 
 ## Cross-platform verification
 
@@ -18,7 +18,7 @@ For a hardware test assignment, follow [TRAINER-CHECK.md](TRAINER-CHECK.md) and 
 - One Python application using uv, FastAPI, Uvicorn, SQLite, APScheduler and FastMCP. Use one scheduler owner and a persistent application job queue. Run ML tools in isolated subprocesses. Support additional workers over the API.
 - Vue 3 and PrimeVue for the application. Perspective is the sole benchmark dashboard. Package pinned browser distributions, styles, workers and WebAssembly locally. No Node.js, npm, frontend build pipeline, runtime CDN, Docker requirement, second database or external job broker.
 - The operator controls the application through ordinary screens. Web and MCP use the same application services. Agent assistance is optional. All core work must remain manageable from the web UI.
-- Direct SFT is the default. Cross-LoRA and Trans-LoRA are distinct production methods. Implement all three per §§4.4–4.7. A projection produces an adapter without a training checkpoint. A Trans-LoRA run requires a trained discriminator.
+- Direct SFT is the only active training method. Preserve historical Cross-LoRA and Trans-LoRA data and compatible adapters. Never re-enable production, preparation or recovery of retired jobs. The [retirement amendment](RETIREMENT.md) supersedes the former M4 requirements.
 - A preview has no execution side effects. Frozen plans identify exact inputs. No hidden substitutions of model, adapter, worker, configuration, provider or production method.
 
 ## Working discipline

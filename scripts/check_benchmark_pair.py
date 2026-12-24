@@ -31,7 +31,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("base", nargs="?", help="Local base model directory")
 parser.add_argument("adapter", nargs="?", help="Local PEFT adapter directory")
 parser.add_argument("workspace", nargs="?", help="Optional persistent workspace")
-parser.add_argument("--fixture", help="Three-method fixture evidence JSON")
+parser.add_argument("--fixture", help="SFT and imported-adapter fixture evidence JSON")
 parser.add_argument(
     "--engine",
     default=os.environ.get("LORAFACTORY_SMOKE_ENGINE", "transformers-local"),

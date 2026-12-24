@@ -183,35 +183,6 @@ def direct(store, base, specialist, installation, quantization):
     return launch(store, payload)
 
 
-def trans(store, data, base, source_adapter, target, installation):
-    kit_params = {
-        "data_id": data["id"],
-        "source_base_id": base["id"],
-        "source_adapter_id": source_adapter["id"],
-        "authorised_retention": True,
-        "settings": {"demonstrations": 3, "synthetic_count": 20, "max_new_tokens": 8},
-    }
-    plan = store.call("trans_kit_preview", kit_params)["plan"]
-    queued = store.call(
-        "trans_kit_prepare", {**kit_params, "expected_digest": plan["digest"]}
-    )
-    kit = run_job(store, queued["job"]["id"])["kit"]
-    params = {
-        "method": "trans_lora",
-        "kit_id": kit["id"],
-        "target_ids": [target["id"]],
-        "settings": {
-            "desired": 2,
-            "budget": 24,
-            "max_new_tokens": 8,
-            "threshold": 0.00001,
-            "allow_truncated_teacher": True,
-        },
-        "preset": training_preset(installation, 2, "final"),
-    }
-    return launch(store, params)
-
-
 def check_result(
     store, base_path, result, installation, quantization, steps, validation
 ):
@@ -373,22 +344,6 @@ def run_checks(root, recipe, args):
                     store, source_path, recovered, installation, "none", 3, True
                 ),
             )
-        if args.trans:
-            stage("trans_lora")
-            target_path = fixture_root / "target"
-            create_llama_fixture(target_path, seed=32)
-            target = catalog.import_local(str(target_path), "model")
-            adapter = catalog.get_asset(original["adapter_id"])
-            transfer = trans(store, data, source, adapter, target, installation)
-            evidence["trans_lora"] = dict(
-                generated=transfer["generated"],
-                accepted=transfer["accepted"],
-                labelled=transfer["labelled"],
-                caveat="A permissive filter and truncated teacher outputs exercise the random fixture.",
-                **check_result(
-                    store, target_path, transfer, installation, "none", 2, False
-                ),
-            )
     except (Exception, KeyboardInterrupt) as exc:
         evidence.update(status="failed", error_type=type(exc).__name__)
         write_evidence(root, evidence)
@@ -402,7 +357,6 @@ def run_checks(root, recipe, args):
                 device=recipe["device"],
                 backend=recipe["id"],
                 training_modes=list(evidence["direct_sft"]),
-                trans=args.trans,
                 recovery=args.recovery,
             )
         )
@@ -417,9 +371,6 @@ def main(argv=None):
         choices=["auto", *TRAINER_PINS],
         default="auto",
         help="Require this accelerator. Auto selects the only compatible host recipe.",
-    )
-    parser.add_argument(
-        "--trans", action="store_true", help="Also verify Trans-LoRA target training"
     )
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument(

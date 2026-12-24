@@ -199,38 +199,17 @@ def main():
                                 "preset": {**preset, "dtype": "float16"},
                                 "trainer_runtime": runtime,
                             }
-                            if payload["method"] == "trans_lora" and selected:
-                                plan["targets"] = [
-                                    {
-                                        "target": {
-                                            "id": "fixture-model",
-                                            "digest": "base-digest",
-                                        },
-                                        "generator": {
-                                            "id": "fixture-model",
-                                            "digest": "base-digest",
-                                        },
-                                        "estimates": estimates,
-                                    }
-                                ]
-                            else:
-                                reason = "Select a verified Unsloth installation"
-                                if payload["method"] == "cross_lora":
-                                    reason = "Cross-LoRA unavailable: Select a source base and adapter"
-                                plan["rows"] = [
-                                    {
-                                        "target_id": "fixture-model",
-                                        "eligible": bool(selected)
-                                        and payload["method"] != "cross_lora",
-                                        "reasons": []
-                                        if selected
-                                        and payload["method"] != "cross_lora"
-                                        else [reason],
-                                        "estimates": estimates
-                                        if payload["method"] != "cross_lora"
-                                        else {},
-                                    }
-                                ]
+                            assert payload["method"] == "direct_sft"
+                            plan["rows"] = [
+                                {
+                                    "target_id": "fixture-model",
+                                    "eligible": bool(selected),
+                                    "reasons": []
+                                    if selected
+                                    else ["Select a verified Unsloth installation"],
+                                    "estimates": estimates,
+                                }
+                            ]
                             route.fulfill(status=200, json={"plan": plan})
 
                         page.route("**/api/factory_preview", preview_factory)
@@ -284,6 +263,7 @@ def main():
                                 "jobs": [
                                     {
                                         "id": "trans-job",
+                                        "retired_reason": "Trans-LoRA production is retired.",
                                         "action": "trans_run",
                                         "status": "failed",
                                         "payload": {"plan": {"method": "trans_lora"}},
@@ -381,67 +361,8 @@ def main():
                             .count()
                             == 0
                         )
-                        method.select_option("cross_lora")
-                        assert (
-                            factory_form.locator("label")
-                            .filter(has_text="Source base")
-                            .is_visible()
-                        )
-                        assert (
-                            factory_form.locator("label")
-                            .filter(has_text="Training mix")
-                            .count()
-                            == 0
-                        )
-                        factory_form.get_by_role("button", name="Preview jobs").click()
-                        page.get_by_text(
-                            "Cross-LoRA unavailable: Select a source base and adapter",
-                            exact=True,
-                        ).wait_for()
-                        assert page.get_by_text(
-                            "A projection has no training checkpoint", exact=False
-                        ).is_visible()
-                        assert page.get_by_text("Trainer ·", exact=False).count() == 0
-                        method.select_option("trans_lora")
-                        quantization.select_option("4bit")
-                        installation = factory_form.get_by_label("Trainer installation")
-                        installation.select_option("cuda-fixture")
-                        assert quantization.input_value() == "4bit"
-                        assert (
-                            factory_form.locator("label")
-                            .filter(has_text="Trans-LoRA uses the final checkpoint")
-                            .locator("select")
-                            .input_value()
-                            == "final"
-                        )
-                        assert (
-                            factory_form.locator("label")
-                            .filter(has_text="Verified transfer kit")
-                            .is_visible()
-                        )
-                        page.route("**/api/trans_preview", preview_factory)
-                        factory_form.get_by_role("button", name="Preview jobs").click()
-                        page.get_by_text(
-                            "Verified installation cuda-fixture"
-                        ).wait_for()
-                        assert page.get_by_text(
-                            "No validation split. The final checkpoint is selected.",
-                            exact=False,
-                        ).is_visible()
-                        assert page.get_by_text("Generator Fixture").is_visible()
-                        assert page.get_by_role(
-                            "button", name="Launch eligible jobs"
-                        ).is_enabled()
-                        assert requests[-1]["preset"]["trainer"] == "unsloth"
-                        assert requests[-1]["preset"]["device"] == "cuda"
-                        assert requests[-1]["preset"]["quantization"] == "4bit"
-                        assert requests[-1]["preset"]["selection"] == "final"
-                        assert (
-                            factory_form.locator("label")
-                            .filter(has_text="Source base")
-                            .count()
-                            == 0
-                        )
+                        assert method.locator("option").count() == 1
+                        assert method.input_value() == "direct_sft"
                         if screenshot_dir:
                             page.screenshot(
                                 path=str(Path(screenshot_dir) / "factory.png"),
@@ -477,15 +398,12 @@ def main():
                 page.locator("tbody tr").filter(has_text="trans_run").click()
                 dialog = page.get_by_role("dialog")
                 dialog.get_by_text(
-                    "Warm start loads adapter weights", exact=False
+                    "Trans-LoRA production is retired.", exact=True
                 ).wait_for()
-                assert (
-                    dialog.get_by_text(
-                        "Exact resume restores optimiser", exact=False
-                    ).count()
-                    == 0
-                )
-                assert dialog.get_by_text("Restart begins from the base.").is_visible()
+                assert not dialog.get_by_role("button", name="Retry").count()
+                assert not dialog.get_by_text(
+                    "Warm start loads adapter weights", exact=False
+                ).count()
                 dialog.get_by_role("button", name="Close").click()
                 page.locator("tbody tr").filter(has_text="factory_train").click()
                 dialog.get_by_text(

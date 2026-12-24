@@ -120,6 +120,10 @@ def handle(store, action, p):
         and job["payload"]["plan"]["method"] == "direct_sft"
     )
     transfer = job["action"] == "trans_run"
+    if action == "recover_training":
+        from .retirement import reject
+
+        reject(job["action"], job["payload"])
     if not direct and not transfer:
         raise ValueError("Expected a direct SFT or Trans-LoRA training job")
     items = []
@@ -151,7 +155,11 @@ def handle(store, action, p):
                 and int(step) < int(config["preset"].get("steps", 10))
             ):
                 modes.insert(0, "exact")
-        item = dict(step=int(step), digest=digest, modes=modes)
+        item = dict(
+            step=int(step),
+            digest=digest,
+            modes=[] if job.get("retired_reason") else modes,
+        )
         items.append(item)
         if (
             action == "recover_training"

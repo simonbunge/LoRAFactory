@@ -6,6 +6,39 @@ from importlib.metadata import PackageNotFoundError, version
 
 from . import runtimes
 
+
+def _shapes(directory):
+    from pathlib import Path
+
+    from safetensors import safe_open
+
+    directory = Path(directory)
+    index = directory / "model.safetensors.index.json"
+    if index.exists():
+        try:
+            files = sorted(
+                set(
+                    json.loads(index.read_text(encoding="utf-8"))["weight_map"].values()
+                )
+            )
+        except (FileNotFoundError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Cannot read {index.name}: {exc}") from exc
+    else:
+        files = ["model.safetensors"]
+    shapes = {}
+    for filename in files:
+        path = directory / filename
+        if path.parent.resolve() != directory.resolve() or not path.is_file():
+            raise ValueError(f"Missing or unsafe safetensors shard {filename}")
+        with safe_open(str(path), framework="np") as file:
+            for key in file.keys():
+                if key in shapes:
+                    raise ValueError(f"Duplicate base weight {key}")
+                tensor = file.get_slice(key)
+                shapes[key] = (tuple(tensor.get_shape()), tensor.get_dtype())
+    return shapes
+
+
 CPU = dict(
     trainer="cpu_reference",
     selection="final",
@@ -238,8 +271,6 @@ def inspect_target(path, config, reasons):
     if (path / "model.safetensors").exists() or (
         path / "model.safetensors.index.json"
     ).exists():
-        from .cross_connector import _shapes
-
         shapes = _shapes(path)
         if config["quantization"] == "cpu_int8_weight_only" and any(
             dtype not in ("F16", "BF16", "F32", "F64") for _, dtype in shapes.values()

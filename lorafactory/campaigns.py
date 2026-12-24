@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 
+from . import retirement
 from .benchmark import digest
 from .catalog import Catalog, manifest
 from .store import Conflict, commands_lock, encode, local, unpack
@@ -237,6 +238,7 @@ def _entry_preview(store, catalog, entry, index):
 
 
 def preview(store, p):
+    retirement.reject("campaign_preview", p)
     name = p.get("name", "").strip()
     entries = p.get("entries")
     budget = p.get("job_budget")
@@ -357,6 +359,9 @@ def _advance(store, campaign, entry):
     spec, phase = entry["input"], entry["phase"]
     if entry["status"] in _TERMINAL:
         return
+    # Retained campaign inputs must never be reinterpreted as a new SFT plan.
+    retirement.reject("factory_preview", spec)
+    retirement.reject("factory_train", entry.get("training") or {})
     if phase == "training":
         _check_pins(store, entry)
         job = _find_job(store, campaign, entry, "training", "factory_train")

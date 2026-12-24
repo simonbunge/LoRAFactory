@@ -7,10 +7,9 @@ import hashlib
 import json
 import math
 import random
-import subprocess
-import sys
 from pathlib import Path
 
+from . import retirement
 from .catalog import Catalog, manifest
 
 ACTIONS = {
@@ -21,7 +20,6 @@ ACTIONS = {
     "factory_preview": "read",
     "factory_launch": "run",
     "factory_train": "run",
-    "transfer_kit_inspect": "read",
 }
 
 
@@ -275,52 +273,11 @@ def _mix(store, p):
     return store.put("training_mix", data)
 
 
-def _cross_preview(store, p, target_id):
-    # Header inspection is CPU-only and does not import Torch.
-    from .cross_connector import preview
-
-    if not p.get("source_base_id") or not p.get("source_adapter_id"):
-        raise ValueError("Select a source base and source adapter")
-    base, base_path = _resolve(store, p["source_base_id"])
-    adapter, adapter_path = _resolve(store, p["source_adapter_id"])
-    target, target_path = _resolve(store, target_id)
-    if (
-        base["kind"] != "model"
-        or target["kind"] != "model"
-        or adapter["kind"] != "adapter"
-    ):
-        raise ValueError(
-            "Cross-LoRA requires source and target models and a source adapter"
-        )
-    preset = p.get("preset") or {}
-    known = adapter["metadata"].get("target_base_id") or adapter["metadata"].get(
-        "target_base"
-    )
-    if known and known != base["id"]:
-        raise ValueError("Source adapter belongs to a different base")
-    mapping = p.get("cross_mapping") or []
-    checked = preview(
-        base_path,
-        target_path,
-        adapter_path,
-        mapping,
-        preset.get("decomposition_rank"),
-        preset.get("export_rank"),
-    )
-    return {
-        "source_base_id": base["id"],
-        "source_base_digest": base["manifest_digest"],
-        "source_adapter_id": adapter["id"],
-        "source_adapter_digest": adapter["manifest_digest"],
-        "mapping": mapping,
-        "connector": checked,
-    }
-
-
 def _preview(store, p):
     method = p.get("method", "direct_sft")
-    if method not in ("direct_sft", "cross_lora", "trans_lora"):
-        raise ValueError("Choose direct_sft, cross_lora or trans_lora")
+    retirement.reject("factory_preview", p)
+    if method != "direct_sft":
+        raise ValueError("Choose direct_sft")
     targets = p.get("target_ids") or []
     if not targets:
         raise ValueError("Select at least one target base")
@@ -332,22 +289,19 @@ def _preview(store, p):
     from .presets import compile_preset, inspect_target, native_options, resolve_trainer
 
     preset = p.get("preset") or {}
-    runtime = None
     runtime_reasons = []
-    if method == "direct_sft":
-        preset = compile_preset(preset)
-        runtime = resolve_trainer(store, preset, runtime_reasons)
-        has_validation = bool(
-            mix
-            and any(
-                store.get(item["data_id"], "prepared_data").get("validation")
-                for item in mix["items"]
-            )
+    preset = compile_preset(preset)
+    runtime = resolve_trainer(store, preset, runtime_reasons)
+    has_validation = bool(
+        mix
+        and any(
+            store.get(item["data_id"], "prepared_data").get("validation")
+            for item in mix["items"]
         )
+    )
     rows = []
     for target_id in targets:
         reasons = runtime_reasons.copy()
-        cross = None
         target_digest = None
         estimates = {}
         try:
@@ -355,39 +309,14 @@ def _preview(store, p):
             target_digest = target["manifest_digest"]
             if target["kind"] != "model":
                 reasons.append("Target must be a model")
-            elif method == "direct_sft":
+            else:
                 estimates = inspect_target(target_path, preset, reasons)
         except (ValueError, KeyError, OSError, ImportError) as exc:
             reasons.append(f"Target unavailable: {exc}")
-        if method == "direct_sft" and p.get("prepare_kit") and mix:
-            if p.get("authorised_retention") is not True:
-                reasons.append(
-                    "Confirm authorised demonstration retention before kit preparation"
-                )
-            if len(store.get(mix["items"][0]["data_id"], "prepared_data")["train"]) < 2:
-                reasons.append(
-                    "Kit preparation requires at least two training inputs in the first slice"
-                )
-        if (
-            method == "direct_sft"
-            and preset["selection"] == "best_validation"
-            and not has_validation
-        ):
+        if preset["selection"] == "best_validation" and not has_validation:
             reasons.append("Best checkpoint selection requires a validation slice")
-        if method == "direct_sft" and not mix:
+        if not mix:
             reasons.append("A prepared training mix is required")
-        if method == "cross_lora":
-            try:
-                cross = _cross_preview(store, p, target_id)
-            except (ValueError, KeyError, ImportError, OSError) as exc:
-                reasons.append(f"Cross-LoRA unavailable: {exc}")
-        if method == "trans_lora":
-            if not p.get("kit_id"):
-                reasons.append(
-                    "A transfer kit with a trained task discriminator is required; prepare or import a kit"
-                )
-            else:
-                reasons.append("Review the selected kit through trans_preview")
         row = {
             "target_id": target_id,
             "estimates": estimates,
@@ -395,8 +324,6 @@ def _preview(store, p):
             "eligible": not reasons,
             "reasons": reasons,
         }
-        if method == "cross_lora":
-            row["cross"] = cross
         rows.append(row)
     plan = {
         "method": method,
@@ -405,24 +332,13 @@ def _preview(store, p):
         "mix_digest": mix["digest"] if mix else None,
         "preset": preset,
         "rows": rows,
-        "source_adapter_id": p.get("source_adapter_id"),
-        "kit_id": p.get("kit_id"),
+        # Keep the 0.5.0 digest of an ordinary reviewed SFT plan stable.
+        "source_adapter_id": None,
+        "kit_id": None,
     }
-    if method == "direct_sft":
-        plan["trainer_runtime"] = runtime
-        plan["native_options"] = native_options(preset, has_validation)
-        plan["supplied_preset"] = p.get("preset") or {}
-    if method == "cross_lora":
-        plan.update(
-            source_base_id=p.get("source_base_id"),
-            cross_mapping=p.get("cross_mapping") or [],
-        )
-    if method == "direct_sft" and p.get("prepare_kit") and mix:
-        plan["kit_preparation"] = {
-            "data_id": mix["items"][0]["data_id"],
-            "authorised_retention": p.get("authorised_retention") is True,
-            "settings": p.get("kit_settings", {}),
-        }
+    plan["trainer_runtime"] = runtime
+    plan["native_options"] = native_options(preset, has_validation)
+    plan["supplied_preset"] = p.get("preset") or {}
     plan["digest"] = _digest(plan)
     return plan
 
@@ -456,16 +372,6 @@ def _expand_plans(store, p):
 
 
 def handle(store, action, p):
-    if (
-        action in ("factory_preview", "factory_launch")
-        and p.get("method") == "trans_lora"
-        and p.get("kit_id")
-    ):
-        from . import trans
-
-        return trans.handle(
-            store, "trans_preview" if action == "factory_preview" else "trans_launch", p
-        )
     if action == "data_inspect":
         result = _inspect(store, p)
         return {"inspection": result, "digest": _digest(result)}
@@ -525,29 +431,6 @@ def handle(store, action, p):
                         )
                     )
         return {"jobs": jobs, "plan": plan, "batch_id": batch["id"]}
-    if action == "transfer_kit_inspect":
-        if not p.get("kit_id"):
-            return {
-                "ready": False,
-                "reasons": [
-                    "A trained task discriminator and authorised demonstrations are required"
-                ],
-            }
-        kit = store.get(p["kit_id"], "transfer_kit")
-        reasons = []
-        if (
-            not kit.get("authorised_retention")
-            or kit.get("status") != "verified"
-            or kit.get("discriminator", {}).get("algorithm")
-            != "logistic_bag_of_words_v1"
-        ):
-            reasons.append("An authorised kit with a trained discriminator is required")
-        for role in ("source", "adapter"):
-            try:
-                _resolve(store, kit[role]["id"], kit[role]["digest"])
-            except (KeyError, ValueError, OSError) as exc:
-                reasons.append(f"Teacher {role} unavailable: {exc}")
-        return {"kit": kit, "ready": not reasons, "reasons": reasons}
     raise ValueError(f"Unknown factory action: {action}")
 
 
@@ -570,9 +453,8 @@ def trainer_metadata(plan, result):
 def execute(store, action, p, job_id):
     if action != "factory_train":
         raise ValueError(f"Unknown factory job: {action}")
+    retirement.reject("factory_train", p)
     plan, target = p["plan"], p["target"]
-    if plan["method"] == "cross_lora" and target["eligible"]:
-        return _cross_execute(store, plan, target, job_id)
     if plan["method"] != "direct_sft" or not target["eligible"]:
         raise ValueError("Only eligible direct SFT plans can be executed")
     _, base_path = _resolve(store, target["target_id"], target["target_digest"])
@@ -633,97 +515,4 @@ def execute(store, action, p, job_id):
     store.progress(job_id, 0.9, "Registering the independently load-checked adapter")
     asset = Catalog(store).import_local(str(output), "adapter", metadata=metadata)
     store.progress(job_id, 1.0, "Training complete")
-    result = {"asset": asset, "training": training_result}
-    if plan.get("kit_preparation"):
-        # This independent job can fail without invalidating the trained adapter.
-        inputs = {
-            **plan["kit_preparation"],
-            "source_base_id": target["target_id"],
-            "source_adapter_id": asset["id"],
-        }
-        try:
-            from .access import actor
-
-            review = store.call("trans_kit_preview", inputs)["plan"]
-            if actor().startswith("remote:"):
-                # The centre owns the approval decision. This worker only
-                # resolves the preparation plan until the adapter is released.
-                result["kit_plan_digest"] = review["digest"]
-            else:
-                result["kit_job_id"] = store.call(
-                    "trans_kit_prepare", dict(inputs, expected_digest=review["digest"])
-                )["job"]["id"]
-        except (ValueError, KeyError, OSError) as exc:
-            result["kit_preparation_error"] = str(exc)
-    return result
-
-
-def _cross_execute(store, plan, target, job_id):
-    cross = target["cross"]
-    _, base = _resolve(store, cross["source_base_id"], cross["source_base_digest"])
-    _, adapter = _resolve(
-        store, cross["source_adapter_id"], cross["source_adapter_digest"]
-    )
-    _, target_base = _resolve(store, target["target_id"], target["target_digest"])
-    output = (
-        store.root
-        / "projection"
-        / job_id
-        / f"attempt-{store.job(job_id)['attempt']}"
-        / "adapter"
-    )
-    output.parent.mkdir(parents=True, exist_ok=True)
-    config = {
-        "source_base": str(base),
-        "target_base": str(target_base),
-        "adapter": str(adapter),
-        "mappings": cross["mapping"],
-        "cache": str(store.root / "decompositions"),
-        "decomposition_rank": plan["preset"]["decomposition_rank"],
-        "export_rank": plan["preset"]["export_rank"],
-        "output": str(output),
-    }
-    config_path = output.parent / "projection.json"
-    config_path.write_text(_canonical(config), encoding="utf-8")
-    store.progress(job_id, 0.05, "Starting isolated Cross-LoRA projection")
-    process = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "lorafactory.cross_connector",
-            "execute",
-            "--config",
-            str(config_path),
-        ],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=False,
-    )
-    (output.parent / "projection.log").write_text(process.stdout, encoding="utf-8")
-    if process.returncode:
-        raise ValueError(
-            f"Projection failed with exit code {process.returncode}. See {output.parent / 'projection.log'}"
-        )
-    try:
-        result = json.loads(process.stdout.strip().splitlines()[-1])
-    except (IndexError, json.JSONDecodeError) as exc:
-        raise ValueError("Projection returned no valid result") from exc
-    metadata = {
-        "production_method": "cross_lora",
-        "target_base": target["target_id"],
-        "target_base_id": target["target_id"],
-        "target_base_digest": target["target_digest"],
-        "source_base_id": cross["source_base_id"],
-        "source_base_digest": cross["source_base_digest"],
-        "source_adapter_id": cross["source_adapter_id"],
-        "source_adapter_digest": cross["source_adapter_digest"],
-        "projection_job_id": job_id,
-        "plan_digest": plan["digest"],
-        "mapping": cross["mapping"],
-        "training_checkpoint": None,
-    }
-    store.progress(job_id, 0.9, "Registering the independently load-checked adapter")
-    asset = Catalog(store).import_local(str(output), "adapter", metadata=metadata)
-    store.progress(job_id, 1, "Projection complete")
-    return {"asset": asset, "projection": result}
+    return {"asset": asset, "training": training_result}

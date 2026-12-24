@@ -1,8 +1,19 @@
 # LoRAFactory · acceptance and handover
 
-The criteria follow specification v1.2. Results apply to the configurations recorded below.
+The criteria follow specification v1.2 with the [0.5.1 amendment](RETIREMENT.md). Results apply to the configurations recorded below.
 
 ## Progress
+
+### Direct SFT and historical adapters · 0.5.1
+
+The [upgrade and verification notes](RETIREMENT.md) cover retirement of Cross-LoRA and Trans-LoRA. A20–A25 and A40 are historical. A26 continues to apply to existing outputs. Earlier progress entries describe their respective versions.
+
+| Case | Scenario | Status | Evidence |
+|---|---|---|---|
+| A41 | Reject retired operations locally and remotely, cancel stale jobs once and preserve existing results through restore | Passed locally | tests/test_retirement.py, tests/test_campaigns.py and the populated 0.5.0 upgrade rehearsal |
+| A42 | Train with Direct SFT, compare with an import and verify isolated execution | Passed on CPU | scripts/check_sft_import.py and scripts/check_isolation.py |
+
+Local regression checks passed with 374 tests and three skips in the lightweight environment and 388 tests with ML installed. The application, execution, approvals, campaigns and member browser checks and MCP transport check passed. The installed 0.5.1 worker returned a score and a private CPU-trained adapter to the installed server on one host.
 
 ### Distributed execution, accounts and approvals · 0.5.0
 
@@ -84,7 +95,7 @@ Use **Pending**, **In progress**, **Passed**, **Failed** or **Blocked**. For eac
 | A10 | Training and evaluation examples overlap — Affected cases are identified where possible and contaminated results are excluded from the default comparison. | Passed | test_frozen_overlap_and_multidataset_membership identifies case c and excludes it from the comparison. |
 | A19 | Start a new specialist — Direct SFT is selected. Choosing a transfer method replaces irrelevant fields with its prerequisites. | Passed | tests/browser_app_check.py confirms Direct SFT default and method-specific prerequisites in a disposable browser. |
 
-## M4 · Transfer adapters to new bases
+## M4 · Transfer adapters to new bases (historical through 0.5.0)
 
 | ID | Acceptance scenario and expected outcome | Status | Evidence |
 |---|---|---|---|
@@ -132,13 +143,13 @@ The statuses below describe the [recorded configuration](evidence/distributed.md
 | A37 | One base with multiple specialists and independent review gates | Passed | tests/test_campaign_ml.py runs actual CPU training for two specialists. tests/test_campaigns.py simulates interruption between enqueue and state update. |
 | A38 | Role changes, retry of submitted reviews and idle campaign writes | Passed | tests/test_campaigns.py covers permission loss before dispatch and after enqueue, identical retries after input changes and unchanged waiting branches. |
 | A39 | Concurrent reads and approval of successful children during a retry | Passed | tests/test_approvals.py uses separate SQLite connections and the original attempt history. |
-| A40 | Approval before automatic kit preparation and restricted holdout transfer | Passed on one host | tests/test_validation.py, tests/test_distributed.py, tests/test_approvals.py and tests/test_distributed_ml.py cover local and worker preparation, rejection and real discriminator fitting. |
+| A40 | Historical through 0.5.0 · Approval before automatic kit preparation and restricted holdout transfer | Passed on one host | tests/test_validation.py, tests/test_distributed.py, tests/test_approvals.py and tests/test_distributed_ml.py cover local and worker preparation, rejection and real discriminator fitting. |
 
 ## Release review
 
 - [x] The packaged application launches in a clean environment using the documented command.
 - [ ] Every screen in §1.2 and operation in §10.2 has an implementation and verification reference.
-- [x] A real local comparison and all three production methods have evidence, including the exact model pairs used.
+- [x] Direct SFT, imported adapter comparison and retention of historical results have local evidence.
 - [x] The support matrix identifies tested and unverified hardware, model pairs, connectors, isolation levels and external services.
 - [x] The handover includes setup, operation, recovery, remaining gaps and reproducible verification commands.
 

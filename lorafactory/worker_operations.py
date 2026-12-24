@@ -4,11 +4,8 @@ Commands go through the same services as the local application. A job can
 transfer only its assigned assets and can run only its own child jobs.
 """
 
-import hashlib
-import json
 import os
 import re
-from pathlib import Path
 
 from . import worker_files
 from .catalog import Catalog, manifest
@@ -20,7 +17,7 @@ OPERATIONS = frozenset(
     runtime_score engine_releases engine_pin_release engine_install_preview engine_install
     engine_preview engine_start engine_save engine_stop engine_restart engine_delete
     engine_uninstall_preview engine_uninstall engine_list engine_logs factory_preview
-    factory_launch trans_kit_preview trans_kit_prepare trans_preview trans_launch
+    factory_launch
     benchmark_probe benchmark_isolation_probe benchmark_preview benchmark_freeze
     benchmark_launch conversion_preview conversion_launch data_tokens recover_training
     stage_assets""".split()
@@ -31,7 +28,6 @@ INPUT_KINDS = frozenset(
         "prepared_data",
         "training_mix",
         "specialist",
-        "transfer_kit",
         "benchmark_workload",
         "preset",
     }
@@ -39,9 +35,6 @@ INPUT_KINDS = frozenset(
 OUTPUT_KINDS = frozenset(
     {
         "factory_batch",
-        "transfer_kit",
-        "transfer_stage",
-        "derived_dataset",
         "benchmark_experiment",
         "benchmark_result",
         "benchmark_score_pass",
@@ -163,15 +156,10 @@ def _summary(job):
                 "passed",
                 "evidence",
                 "training",
-                "projection",
                 "trial_id",
                 "score",
                 "task_success",
                 "cases",
-                "kit_job_id",
-                "kit_plan_digest",
-                "kit_preparation_error",
-                "derived_dataset_id",
                 "adapter_id",
                 "version",
                 "status",
@@ -213,10 +201,8 @@ def _result_ids(value):
         elif isinstance(item, dict):
             if isinstance(item.get("kind"), str) and isinstance(item.get("id"), str):
                 found.add(item["id"])
-            for key in ("trial_id", "derived_dataset_id"):
-                if isinstance(item.get(key), str):
-                    found.add(item[key])
-            found.update(x for x in item.get("stage_ids", []) if isinstance(x, str))
+            if isinstance(item.get("trial_id"), str):
+                found.add(item["trial_id"])
             asset = item.get("asset")
             if isinstance(asset, dict) and isinstance(asset.get("id"), str):
                 assets.add(asset["id"])
@@ -231,12 +217,9 @@ def _result_ids(value):
 def _checkpoints(store, children, client, identity, job, cancel):
     result = []
     for child in children:
-        if child["action"] not in ("factory_train", "trans_run"):
+        if child["action"] != "factory_train" or child["method"] != "direct_sft":
             continue
-        if child["action"] == "factory_train" and child["method"] != "direct_sft":
-            continue
-        location = "training" if child["action"] == "factory_train" else "transfers"
-        base = store.root / location / child["id"]
+        base = store.root / "training" / child["id"]
         for entry in store.call("checkpoints", {"id": child["id"]})["items"]:
             if cancel.is_set():
                 raise ValueError(
@@ -261,45 +244,6 @@ def _checkpoints(store, children, client, identity, job, cancel):
             if pointer.get("manifest", {}).get("digest") != entry["digest"]:
                 raise ValueError("Checkpoint changed during upload")
             result.append(dict(child_id=child["id"], **entry, pointer=pointer))
-    return result
-
-
-def _stage_artifacts(store, rows, client, identity, job, cancel):
-    """Upload retained generation and teacher-label stage files for the centre."""
-    result = []
-    for row in rows:
-        if row.get("kind") != "transfer_stage" or not row.get("artifact_path"):
-            continue
-        if cancel.is_set():
-            raise ValueError("Worker attempt was cancelled before stage upload")
-        path = Path(row["artifact_path"])
-        if not path.is_absolute() or not path.is_relative_to(store.root):
-            raise ValueError("Stage artifact is outside the worker workspace")
-        path = worker_files._inside(store.root, *path.relative_to(store.root).parts)
-        if not path.is_file() or path.is_symlink():
-            raise ValueError("Stage artifact is unavailable")
-        try:
-            content = json.loads(path.read_text(encoding="utf-8"))
-            stage_digest = hashlib.sha256(
-                encode(content["result"]).encode()
-            ).hexdigest()
-        except (KeyError, ValueError, OSError, TypeError) as exc:
-            raise ValueError("Stage artifact is malformed") from exc
-        if stage_digest != content.get("result_digest") or stage_digest != row.get(
-            "artifact_digest"
-        ):
-            raise ValueError("Stage artifact digest changed")
-        pointer = worker_files.upload_tree(client, identity, job, path)
-        if not pointer.get("is_file") or pointer.get("manifest") != manifest(path):
-            raise ValueError("Stage artifact changed during upload")
-        result.append(
-            dict(
-                record_id=row["id"],
-                field="artifact_path",
-                artifact_digest=row.get("artifact_digest"),
-                pointer=pointer,
-            )
-        )
     return result
 
 
@@ -329,6 +273,9 @@ def execute(client, identity, job, store, cancel):
 
     payload = job.get("payload") or {}
     operation = payload.get("operation")
+    from .retirement import reject
+
+    reject(operation, payload.get("params") or {})
     if operation not in OPERATIONS:
         raise ValueError("Unsupported remote operation")
     if cancel.is_set():
@@ -376,10 +323,12 @@ def execute(client, identity, job, store, cancel):
         if uid in completed:
             continue
         child = store.job(uid)
+        reject(child["action"], child["payload"])
         if child["status"] in ("queued", "blocked"):
             child = run_once(store, shutdown=cancel, only_id=uid)
             if not child:
                 child = store.job(uid)
+        reject(child["action"], child["payload"])
         if child["status"] not in ("succeeded", "failed", "cancelled", "paused"):
             raise ValueError(
                 "Assigned child job is not executable: " + str(child["status"])
@@ -387,8 +336,7 @@ def execute(client, identity, job, store, cancel):
         completed.add(uid)
         children.append(_summary(child))
         raw_children.append(child)
-        # Child processes may enqueue further owned work, such as a requested
-        # transfer-kit preparation. Never drain unrelated worker jobs.
+        # Never drain unrelated worker jobs.
         pending.extend(
             row["id"]
             for row in store.jobs()
@@ -427,7 +375,6 @@ def execute(client, identity, job, store, cancel):
         for uid, row in _records(store).items()
         if before_records.get(uid) != row or uid in referenced_records
     ]
-    artifacts = _stage_artifacts(store, records, client, identity, job, cancel)
     events, events_truncated = _events(store, children)
     result = dict(
         response=response,
@@ -435,7 +382,7 @@ def execute(client, identity, job, store, cancel):
         records=records,
         assets=assets,
         checkpoints=checkpoints,
-        artifacts=artifacts,
+        artifacts=[],
         events=events,
         events_truncated=events_truncated,
     )

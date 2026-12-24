@@ -27,22 +27,22 @@ The verification command creates separate temporary environments inside `.local`
 On the central machine, install the server wheel with uv. Replace the filename with the downloaded version.
 
 ```sh
-uv tool install --python 3.12 ./lorafactory-0.5.0-py3-none-any.whl
+uv tool install --python 3.12 ./lorafactory-0.5.1-py3-none-any.whl
 lorafactory --data-dir ./lorafactory-data --port 8790
 ```
 
 On each worker machine, install the worker wheel in its own tool environment.
 
 ```sh
-uv tool install --python 3.12 ./lorafactory_worker-0.5.0-py3-none-any.whl
+uv tool install --python 3.12 ./lorafactory_worker-0.5.1-py3-none-any.whl
 lorafactory-worker --help
 ```
 
 For training, activation probes or local model evaluation, install the `ml` extra on the machine that executes the job. Use the corresponding command in a fresh tool environment, with the wheel path adjusted to where you saved it. Quote the requirement so the shell preserves the brackets.
 
 ```sh
-uv tool install --python 3.12 "./lorafactory-0.5.0-py3-none-any.whl[ml]"
-uv tool install --python 3.12 "./lorafactory_worker-0.5.0-py3-none-any.whl[ml]"
+uv tool install --python 3.12 "./lorafactory-0.5.1-py3-none-any.whl[ml]"
+uv tool install --python 3.12 "./lorafactory_worker-0.5.1-py3-none-any.whl[ml]"
 ```
 
 The first command is for a server that will execute ML work locally. The second is for a worker that will execute ML work. A lightweight centre that only coordinates workers can use the first install shown above. If the lightweight tool is already installed, add `--force` to replace it with the ML-enabled installation.

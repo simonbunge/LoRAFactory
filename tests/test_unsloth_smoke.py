@@ -41,9 +41,9 @@ def test_auto_and_explicit_device_use_the_same_recipe(
     run = Mock()
     monkeypatch.setattr(smoke, "run_checks", run)
     for flag in ([], ["--device", device]):
-        smoke.main([str(tmp_path), "--trans", "--restart", *flag])
+        smoke.main([str(tmp_path), "--restart", *flag])
         _, recipe, args = run.call_args.args
-        assert recipe == selected and args.trans and args.recovery == "restart"
+        assert recipe == selected and args.recovery == "restart"
     with pytest.raises(SystemExit, match="2"):
         smoke.main([str(tmp_path), "--device", other])
     assert run.call_count == 2
@@ -156,7 +156,7 @@ def test_install_and_reprobe_are_bound_to_the_selected_device(
 
 
 @pytest.mark.parametrize("device", ["mlx", "cuda"])
-def test_direct_and_trans_use_the_verified_installation(monkeypatch, device):
+def test_direct_uses_the_verified_installation(monkeypatch, device):
     recipe = runtimes.trainer_recipe(device)
     installation = dict(recipe=recipe, id="verified")
     store = Mock()
@@ -165,12 +165,9 @@ def test_direct_and_trans_use_the_verified_installation(monkeypatch, device):
     monkeypatch.setattr(smoke, "launch", lambda store, payload: payload)
     base, data = dict(id="model"), dict(id="input")
     direct = smoke.direct(store, base, data, installation, "4bit")
-    transfer = smoke.trans(store, data, base, {"id": "a"}, {"id": "t"}, installation)
-    for payload in (direct, transfer):
-        assert payload["preset"]["device"] == device
-        assert payload["preset"]["installation_id"] == "verified"
+    assert direct["preset"]["device"] == device
+    assert direct["preset"]["installation_id"] == "verified"
     assert direct["preset"]["quantization"] == "4bit"
-    assert transfer["preset"]["selection"] == "final"
 
 
 @pytest.mark.parametrize("device", ["mlx", "cuda"])
