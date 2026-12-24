@@ -228,8 +228,9 @@ def test_local_credential_binding_and_private_file(workspace, tmp_path, monkeypa
     class Client:
         base_url = "http://localhost:8790/"
 
-        def post(self, path, json):
-            response = inner.post(path, json=json)
+        def post(self, path, json, headers):
+            assert headers["Connection"] == "close"
+            response = inner.post(path, json=json, headers=headers)
             if path == "/device/authorize":
                 device_auth.handle(
                     store,

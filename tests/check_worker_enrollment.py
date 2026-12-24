@@ -218,7 +218,7 @@ def main():
                 ).raise_for_status()
                 stdout, stderr = worker.communicate(timeout=60)
                 if worker.returncode:
-                    raise RuntimeError("Worker check-in failed: " + stderr[-1000:])
+                    raise RuntimeError("Worker check-in failed: " + stderr[-6000:])
                 token = load_token(root / "worker", "physical-worker", worker_url)
                 assert token
                 assert (

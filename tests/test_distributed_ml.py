@@ -95,8 +95,8 @@ def test_remote_cpu_training_artifact_checkpoints_and_paired_benchmark(
         class ApprovingClient:
             base_url = client.base_url
 
-            def post(self, path, json):
-                response = client.post(path, json=json)
+            def post(self, path, json, headers):
+                response = client.post(path, json=json, headers=headers)
                 if path == "/device/authorize":
                     response.raise_for_status()
                     code = response.json()["user_code"]

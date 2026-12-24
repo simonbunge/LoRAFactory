@@ -353,8 +353,12 @@ def enroll(client, identity, data_dir):
         raise ValueError(
             "Worker credential already exists. Preserve it or remove it before enrolling again."
         )
+    # The poll interval coincides with the server's idle timeout. Finish
+    # each exchange on its own connection so a poll cannot race a TLS close.
+    headers = {"Connection": "close"}
     response = client.post(
         "/device/authorize",
+        headers=headers,
         json={"identity": identity, "name": platform.node() or identity},
     )
     response.raise_for_status()
@@ -368,7 +372,9 @@ def enroll(client, identity, data_dir):
     while time.monotonic() < deadline:
         time.sleep(interval)
         response = client.post(
-            "/device/token", json={"device_code": device["device_code"]}
+            "/device/token",
+            json={"device_code": device["device_code"]},
+            headers=headers,
         )
         response.raise_for_status()
         result = response.json()
