@@ -445,7 +445,7 @@ def create_app(
 
 def main():
     parser = argparse.ArgumentParser(description="Run LoRAFactory on loopback")
-    parser.add_argument("--data-dir", type=Path, default=Path.home() / ".lorafactory")
+    parser.add_argument("--data-dir", type=Path)
     parser.add_argument(
         "--isolated",
         action="store_true",
@@ -485,6 +485,13 @@ def main():
         help="Restore trusted backup to its original, missing path",
     )
     args = parser.parse_args()
+    if args.data_dir is None and not args.isolated:
+        try:
+            args.data_dir = Path.home() / ".lorafactory"
+        except RuntimeError:
+            parser.error(
+                "No home directory available. Supply --data-dir or --isolated."
+            )
     if args.verification_origin:
         try:
             args.verification_origin = verification_origin(args.verification_origin)

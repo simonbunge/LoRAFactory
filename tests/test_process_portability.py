@@ -13,6 +13,22 @@ from lorafactory import main, runner
 from lorafactory.store import Store
 
 
+def test_explicit_workspace_needs_no_user_profile(tmp_path, monkeypatch):
+    import uvicorn
+
+    def no_home():
+        raise RuntimeError("No user profile")
+
+    monkeypatch.setattr(main.Path, "home", staticmethod(no_home))
+    monkeypatch.setattr(sys, "argv", ["lorafactory", "--data-dir", str(tmp_path)])
+    launched = []
+    monkeypatch.setattr(
+        uvicorn, "run", lambda app, **kwargs: launched.append(app.state.store.root)
+    )
+    main.main()
+    assert launched == [tmp_path.resolve()]
+
+
 def test_owner_blocks_a_second_process_and_releases(tmp_path):
     store = Store(tmp_path)
     command = [

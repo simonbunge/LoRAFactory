@@ -123,8 +123,8 @@
     "matched_pairs": 9
   },
   "wheels": {
-    "server/lorafactory-0.5.0-py3-none-any.whl": "68150c610ffb6a16ae2e84d6c0c298d605dd373994a067c09c844d453515bb32",
-    "worker/lorafactory_worker-0.5.0-py3-none-any.whl": "a0882c7f47cb6f1911f9872dc109700d0b10ad266793c4d906c6eb76b1e247c4"
+    "server/lorafactory-0.5.0-py3-none-any.whl": "cadefa8f755836051446dd503188253348d62046f13edbc7fa9a1eeba9b99631",
+    "worker/lorafactory_worker-0.5.0-py3-none-any.whl": "d6ea07143e2e49ad816c953e80c4677bb25c08b27872695bbe3dc5d51d40cc30"
   },
   "tests": {
     "lightweight": {
