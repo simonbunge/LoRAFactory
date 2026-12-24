@@ -1,0 +1,45 @@
+      <section v-else-if="page === 'Users'" class="users-page">
+        <div class="page-heading"><div><p class="eyebrow">CONTRIBUTORS</p><h1>Users</h1><p class="subtitle">Manage contributors and approve worker connections.</p></div><button class="secondary" @click="userRefresh">↻ &nbsp; Refresh</button></div>
+        <div class="grid-two">
+          <article class="card" id="user-editor">
+            <h2>{{ userForm.id ? 'Edit user' : 'New user' }}</h2>
+            <form class="stack" @submit.prevent="userSave">
+              <label>Display name<input v-model.trim="userForm.name" maxlength="100" required></label>
+              <label>Role<select v-model="userForm.role"><option value="user">User</option><option value="admin">Administrator</option></select></label>
+              <label>Profile picture<input id="user-picture-input" type="file" accept="image/png,image/jpeg,image/webp" @change="userImage"><small>PNG, JPEG or WebP, up to 256 KiB.</small></label>
+              <div v-if="userForm.picture" class="user-picture-preview"><img :src="userForm.picture" alt="Profile picture preview"><button type="button" class="text-button" @click="userForm.picture = null; userPictureChanged = true">Remove picture</button></div>
+              <div class="engine-actions"><button class="primary" :disabled="busy">Save user</button><button v-if="userForm.id" type="button" class="text-button" @click="userReset">Cancel</button></div>
+            </form>
+          </article>
+          <article class="card">
+            <h2>Connect a worker</h2>
+            <p class="subtitle">Enter the code shown by the worker, then review the request.</p>
+            <form class="stack" @submit.prevent="deviceReview">
+              <label>Worker code<input v-model.trim="userCode" placeholder="ABCD-EFGH" maxlength="9" autocomplete="off" @input="userReview = null" required></label>
+              <button class="secondary" :disabled="busy">Review worker</button>
+            </form>
+            <div v-if="userReview" class="engine-review spaced">
+              <strong>{{ userReview.name }}</strong><p>Worker ID <code>{{ userReview.identity }}</code></p><p>Expires {{ date(userReview.expires) }}</p>
+              <label>Contributor<select v-model="userApproveId" required><option value="">Select user</option><option v-for="user in userItems.filter(u => u.enabled)" :key="user.id" :value="user.id">{{ user.name }}</option></select></label>
+              <div class="engine-actions"><button class="primary" :disabled="busy || !userApproveId" @click="deviceDecision(true)">Approve worker</button><button class="text-button" :disabled="busy" @click="deviceDecision(false)">Deny</button></div>
+            </div>
+          </article>
+        </div>
+        <div v-if="userAccessToken" class="card spaced user-token" role="status"><h2>Access token for {{ userAccessToken.name }}</h2><p>Copy this token now and share it securely. It will not be shown again.</p><label>Access token<textarea readonly rows="2" :value="userAccessToken.token" aria-label="Issued access token" @focus="$event.target.select()"></textarea></label><div class="engine-actions"><button class="secondary" @click="accountCopy">Copy token</button><button class="text-button" @click="userAccessToken = null">Done</button></div></div>
+        <article class="card spaced">
+          <div class="card-heading"><div><h2>Contributors <span class="count">{{ userItems.length }}</span></h2><p>Successful training and benchmark trials are counted once per job.</p></div></div>
+          <div v-if="!userItems.length" class="empty"><strong>No users yet</strong><p>Create a user to attribute work and connect workers.</p></div>
+          <div v-for="user in userItems" :key="user.id" class="user-row">
+            <img v-if="user.picture" class="user-avatar" :src="user.picture" :alt="user.name + ' profile picture'"><div v-else class="user-avatar user-placeholder">{{ user.name.slice(0, 1).toUpperCase() }}</div>
+            <div class="user-ident"><strong>{{ user.name }}</strong><small>ID <code>{{ user.id }}</code></small><small>{{ user.role === 'admin' ? 'Administrator' : 'User' }} · {{ user.enabled ? 'Active' : 'Disabled' }}{{ userLocal === user.id ? ' · Local contributor' : '' }}</small></div>
+            <div class="user-counts"><span><strong>{{ user.contributions.training }}</strong> training</span><span><strong>{{ user.contributions.benchmarking }}</strong> benchmarking</span></div>
+            <div class="engine-actions"><button class="text-button" @click="userEdit(user)">Edit</button><button v-if="user.enabled" class="text-button" :disabled="busy" @click="accountIssue(user)">Issue access</button><button v-if="userAccounts.some(a => a.user_id === user.id && !a.revoked)" class="text-button engine-remove" :disabled="busy" @click="accountRevoke(user)">Revoke access</button><button v-if="user.enabled && userLocal !== user.id" class="text-button" :disabled="busy" @click="userSetLocal(user.id)">Use locally</button><button v-if="user.enabled" class="text-button engine-remove" :disabled="busy" @click="userDisable(user)">Disable</button><button v-else class="text-button" :disabled="busy" @click="userEnable(user)">Enable</button></div>
+          </div>
+          <button v-if="userLocal" class="text-button" @click="userSetLocal('')">Clear local contributor</button>
+        </article>
+        <article class="card spaced">
+          <h2>Worker access</h2>
+          <div v-if="!userDevices.length" class="empty"><strong>No workers enrolled</strong></div>
+          <div v-for="device in userDevices" :key="device.identity" class="compact-row"><div><strong>{{ device.identity }}</strong><small>{{ contributorName(device.user_id) }} · {{ device.revoked ? 'Revoked' : 'Approved' }}</small></div><button v-if="!device.revoked" class="text-button engine-remove" :disabled="busy" @click="deviceRevoke(device)">Revoke</button></div>
+        </article>
+      </section>

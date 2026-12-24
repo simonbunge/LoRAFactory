@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · LoRAFactory</title><link rel="stylesheet" href="/static/styles.css">
+<style>body{min-height:100vh;display:grid;place-items:center;padding:24px}.login{width:min(420px,100%);padding:32px}.login h1{margin:20px 0 6px}.login .stack{margin-top:24px}.login .brand{color:#173658;padding:0}.login p{line-height:1.6}.login button{width:100%}</style></head>
+<body><main class="card login"><div class="brand"><span class="brand-icon">L</span><strong>LoRAFactory</strong></div>
+<h1>Sign in</h1><p class="subtitle">Use the access token your administrator issued for this workspace.</p>
+<form class="stack" id="login"><label>Access token<input name="token" type="password" autocomplete="current-password" required autofocus></label>
+<div hidden class="notice error" role="alert" id="failure"></div><button class="primary">Sign in</button></form></main>
+<script>
+document.getElementById('login').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.target, failure=document.getElementById('failure');
+  try{
+    const response=await fetch('/account/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:form.elements.token.value.trim()})});
+    if(!response.ok) throw new Error('Access token invalid or revoked. Ask your administrator for a new token.');
+    location.reload();
+  }catch(error){failure.hidden=false;failure.textContent=error.message;}
+}
+</script></body></html>

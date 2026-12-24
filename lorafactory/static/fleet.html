@@ -1,0 +1,104 @@
+      <section v-else-if="page === 'Workers'" class="fleet-page">
+        <div class="page-heading fleet-heading">
+          <div>
+            <p class="eyebrow">COMPUTE</p>
+            <h1>Workers</h1>
+            <p class="subtitle">Inspect connected machines and choose where work runs.</p>
+          </div>
+          <div class="fleet-heading-actions">
+            <button class="secondary" @click="refresh">↻ &nbsp; Refresh</button>
+            <button v-if="isAdmin" class="primary" @click="navigate('Users')">Approve a worker</button>
+          </div>
+        </div>
+
+        <div class="fleet-overview" aria-label="Worker summary">
+          <div class="fleet-overview-item"><span>Online</span><strong>{{ fleetOnline }}</strong><small>{{ workers.length }} registered</small></div>
+          <div class="fleet-overview-item"><span>Accelerators</span><strong>{{ fleetAccelerators }}</strong><small>Reported devices</small></div>
+          <div class="fleet-overview-item"><span>Active jobs</span><strong>{{ fleetActiveJobs }}</strong><small>Pending or running</small></div>
+        </div>
+
+        <div class="fleet-layout">
+          <div class="fleet-main">
+            <div class="card fleet-list-heading">
+              <div><h2>Machines <span class="count">{{ fleetFilteredWorkers.length }}</span></h2><p>Last reported hardware and live availability.</p></div>
+              <div class="fleet-filters">
+                <label><span class="fleet-visually-hidden">Search workers</span><input v-model="fleetSearch" type="search" placeholder="Search workers" aria-label="Search workers"></label>
+                <label><span class="fleet-visually-hidden">Worker status</span><select v-model="fleetStatus" aria-label="Worker status"><option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option></select></label>
+              </div>
+            </div>
+            <div v-if="!fleetFilteredWorkers.length" class="card fleet-empty">
+              <strong>{{ workers.length ? 'No matching workers' : 'No workers reported yet' }}</strong>
+              <p>{{ workers.length ? 'Try a different search or status.' : 'Connect a worker to see its hardware and availability here.' }}</p>
+            </div>
+            <article v-for="worker in fleetFilteredWorkers" :key="worker.id" class="card fleet-worker" :aria-label="'Worker ' + (worker.name || worker.id)">
+              <div class="fleet-worker-heading">
+                <div class="fleet-identity">
+                  <div class="fleet-icon" aria-hidden="true">▣</div>
+                  <div><div class="fleet-name-line"><h2>{{ worker.name || worker.id }}</h2><span class="badge" :class="worker.status === 'online' ? 'good' : 'neutral'">{{ worker.status || 'unknown' }}</span><span v-if="worker.id === executorId" class="fleet-selected">Selected</span></div>
+                    <p>{{ worker.id }} <span v-if="worker.platform"> · {{ worker.platform }}</span></p>
+                    <small v-if="worker.status !== 'online'">{{ worker.heartbeat != null ? 'Last seen ' + fleetTime(worker.heartbeat) : 'Last heartbeat not reported' }}</small>
+                    <small v-if="worker.user_name || worker.user_id">Contributor {{ worker.user_name || worker.user_id }}</small>
+                  </div>
+                </div>
+                <div class="fleet-worker-actions">
+                  <button class="secondary" :disabled="worker.status !== 'online' || worker.id === executorId" @click="selectExecutor(worker.id)">{{ worker.id === executorId ? 'Selected for work' : 'Select for work' }}</button>
+                  <button v-if="isAdmin" class="text-button" :disabled="busy || worker.status !== 'online'" @click="probeWorker(worker.id)">Probe</button>
+                </div>
+              </div>
+
+              <div class="fleet-facts">
+                <div><span>Processor</span><strong>{{ worker.cpu?.model || worker.arch || 'Not reported' }}</strong><small>{{ worker.cpu?.logical != null ? fleetCount(worker.cpu.logical, 'logical CPUs') : fleetCount(worker.capacity?.cpu, 'available CPUs') }}</small></div>
+                <div><span>Memory available</span><strong>{{ fleetBytes(worker.telemetry?.memory_available ?? worker.capacity?.ram) }}</strong><small>{{ worker.memory != null ? fleetBytes(worker.memory) + ' total' : 'Total not reported' }}</small></div>
+                <div><span>Disk available</span><strong>{{ fleetBytes(worker.telemetry?.disk_available ?? worker.capacity?.disk) }}</strong><small>{{ worker.telemetry?.disk_total != null ? fleetBytes(worker.telemetry.disk_total) + ' total' : 'Total not reported' }}</small></div>
+                <div><span>Assigned work</span><strong>{{ fleetJobs(worker).length }}</strong><small>{{ fleetJobs(worker).filter(job => job.status === 'running').length }} running</small></div>
+              </div>
+
+              <div class="fleet-accelerators">
+                <div class="fleet-section-title"><strong>Accelerators</strong><span>{{ (worker.accelerators || []).length }} reported</span></div>
+                <p v-if="!(worker.accelerators || []).length" class="fleet-muted">No accelerator reported.</p>
+                <div v-for="device in worker.accelerators || []" :key="device.id" class="fleet-device">
+                  <div><strong>{{ device.name || device.id || 'Accelerator' }}</strong><small>{{ (device.backend || 'unknown').toUpperCase() }}<span v-if="device.driver"> · Driver {{ device.driver }}</span></small></div>
+                  <div class="fleet-device-memory"><strong>{{ fleetBytes(device.memory) }}</strong><small>{{ device.memory_type === 'unified' ? 'Shared system memory' : 'Device memory' }}<span v-if="fleetMemory(worker, device) != null"> · {{ fleetBytes(fleetMemory(worker, device)) }} available</span></small></div>
+                </div>
+              </div>
+
+              <details class="fleet-details"><summary>Hardware and software details</summary>
+                <dl class="fleet-detail-grid">
+                  <dt>Last heartbeat</dt><dd>{{ fleetTime(worker.heartbeat) }}</dd>
+                  <dt>Operating system</dt><dd>{{ worker.platform || 'Not reported' }}</dd>
+                  <dt>Architecture</dt><dd>{{ worker.arch || 'Not reported' }}</dd>
+                  <dt>Python</dt><dd>{{ worker.python || 'Not reported' }}</dd>
+                  <dt>Isolation</dt><dd>{{ (worker.isolation || []).join(', ') || 'Not reported' }}</dd>
+                  <dt>Snapshot</dt><dd class="fleet-mono">{{ worker.snapshot_id || 'Not reported' }}</dd>
+                </dl>
+                <h3>Runtime versions</h3>
+                <div v-if="fleetRuntimes(worker).length" class="fleet-runtime-list"><span v-for="[name, version] in fleetRuntimes(worker)" :key="name">{{ name }} <strong>{{ version }}</strong></span></div>
+                <p v-else class="fleet-muted">No runtime versions reported.</p>
+                <h3>Capabilities</h3>
+                <div v-if="fleetCapabilities(worker).length" class="fleet-runtime-list"><span v-for="capability in fleetCapabilities(worker)" :key="capability">{{ capability }}</span></div>
+                <p v-else class="fleet-muted">No capabilities reported.</p>
+                <h3>Installed software</h3>
+                <ul v-if="(worker.installations || []).length" class="fleet-plain-list"><li v-for="installation in worker.installations" :key="installation.id"><span>{{ fleetInstallName(installation) }}</span><small>{{ installation.status || 'unknown' }}</small></li></ul>
+                <p v-else class="fleet-muted">No installations reported.</p>
+              </details>
+              <details class="fleet-details"><summary>Assigned work and reservations</summary>
+                <h3>Active jobs</h3>
+                <ul v-if="fleetJobs(worker).length" class="fleet-plain-list"><li v-for="job in fleetJobs(worker)" :key="job.id"><span>{{ job.action }} <span class="fleet-mono">{{ job.id }}</span></span><small>{{ job.status }}</small></li></ul>
+                <p v-else class="fleet-muted">No active jobs assigned.</p>
+                <h3>Reservations</h3>
+                <ul v-if="(worker.reservations || []).length" class="fleet-plain-list"><li v-for="(reservation, index) in worker.reservations" :key="reservation.id || index"><span>{{ fleetReservationName(reservation) }} <span v-if="reservation.id" class="fleet-mono">{{ reservation.id }}</span></span><small>{{ fleetReservationResources(reservation) }}</small></li></ul>
+                <p v-else class="fleet-muted">No reservations reported.</p>
+              </details>
+            </article>
+          </div>
+          <aside class="fleet-side">
+            <div v-if="isAdmin" class="card fleet-connect">
+              <p class="eyebrow">ADD COMPUTE</p><h2>Connect a worker</h2>
+              <p>Start the worker client on the machine you want to use. It will show a short code and the address of this workspace.</p>
+              <ol><li>Enter the code on the Users screen.</li><li>Review the worker and select its contributor.</li><li>Approve the connection to bring it online.</li></ol>
+              <button class="secondary" @click="navigate('Users')">Open Users</button>
+            </div>
+            <div class="card fleet-help"><h2>About availability</h2><p>Live memory and disk values update with each heartbeat. A worker can run work only when it is online and has the requested software and resources.</p><p>Apple unified memory is shared with the system and appears as shared memory on its accelerator.</p></div>
+          </aside>
+        </div>
+      </section>

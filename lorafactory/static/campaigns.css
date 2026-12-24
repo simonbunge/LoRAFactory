@@ -1,0 +1,14 @@
+.campaigns-page .page-heading{align-items:center}
+.campaign-notice{border:1px solid #dfe3f5;background:#f6f7ff;color:#58627b;border-radius:9px;padding:12px 15px;margin:0 0 18px;font-size:12px;line-height:1.5}
+.campaign-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:18px;align-items:start}
+.campaign-column{display:grid;gap:18px;min-width:0}
+.campaign-options{display:flex;gap:24px;flex-wrap:wrap}.campaign-options .check{display:flex;align-items:center;gap:8px}
+.campaign-settings{padding:13px;border:1px solid #e8eaf1;border-radius:9px;background:#fafbfe}.campaign-settings summary{font-weight:700;color:#414b5d;cursor:pointer}.campaign-settings .stack{margin-top:13px}
+.campaign-grid-three,.campaign-grid-two{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}.campaign-grid-two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px}
+.campaign-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.campaign-heading h2,.campaign-heading h3{margin:0}.campaign-heading p,.campaign-heading small{display:block;color:#87909e;font-size:12px;line-height:1.5;margin:5px 0 0;overflow-wrap:anywhere}
+.campaign-variation{padding:12px;margin-top:12px;border:1px solid #e6e9f0;border-radius:7px;background:white}.campaign-variation label{font-size:12px;color:#596579}.campaign-variation .campaign-grid-three{margin-top:8px}.campaign-variation input{width:100%}
+.campaign-entry{border-top:1px solid #edf0f4;padding:14px 0 4px;margin-top:12px}.campaign-entry strong{font-size:13px;color:#354052;overflow-wrap:anywhere}.campaign-entry-info,.campaign-hint{font-size:12px;color:#758093;line-height:1.6}.campaign-entry-info{margin-top:8px}
+.campaign-entry details,.campaign-progress-detail details{margin-top:8px}.campaign-entry summary{cursor:pointer;color:#5658aa;font-weight:600;font-size:12px}.campaign-entry pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:#f4f5fa;border-radius:6px;padding:10px;font-size:11px}
+.campaign-reasons,.campaign-error{font-size:12px;line-height:1.5;color:#a83c3c}.campaign-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}.campaign-actions .text-button{padding:7px 5px}.campaign-review>button{margin-top:15px}.campaign-progress-detail{border-top:1px solid #e3e6ee;margin-top:18px;padding-top:16px}.campaign-progress-detail>p{color:#687487;font-size:12px}
+@media(max-width:1050px){.campaign-layout{grid-template-columns:1fr}}
+@media(max-width:520px){.campaign-grid-three{grid-template-columns:1fr 1fr}.campaign-grid-two{grid-template-columns:1fr 1fr}}

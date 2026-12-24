@@ -10,12 +10,13 @@ import traceback
 
 import psutil
 
+from . import access, release_gate
 from .store import PauseJob, Store, encode, handler, local, redact, unpack
 
 _WINDOWS = sys.platform == "win32"
 
 
-def claim(store, worker="local", capacity=None, allowed=None):
+def claim(store, worker="local", capacity=None, allowed=None, only_id=None):
     with store.db(True) as db:
         active = [
             r[0]
@@ -31,6 +32,8 @@ def claim(store, worker="local", capacity=None, allowed=None):
             (worker,),
         ).fetchall():
             job = unpack(row)
+            if only_id and job["id"] != only_id:
+                continue
             if job["action"] == "hub_download":
                 if transfers >= 2:
                     continue
@@ -38,7 +41,24 @@ def claim(store, worker="local", capacity=None, allowed=None):
                 continue
             if allowed is not None and job["action"] not in allowed:
                 continue
-            reason = ""
+            denied = (
+                access.local_claim_denial(db, job["actor"])
+                if worker == "local"
+                else None
+            )
+            approval = release_gate.kit_dependency(db, job)
+            if approval in ("rejected", "unavailable"):
+                denied = f"Source adapter {approval}. Kit preparation cancelled."
+            if denied:
+                db.execute(
+                    "UPDATE jobs SET status='cancelled',message=?,updated=? WHERE id=?",
+                    (denied, time.time(), job["id"]),
+                )
+                store.event(db, job["id"], denied)
+                continue
+            reason = (
+                "Waiting for source adapter approval" if approval == "pending" else ""
+            )
             for dep in job["dependencies"]:
                 status = db.execute(
                     "SELECT status FROM jobs WHERE id=?", (dep,)
@@ -80,7 +100,7 @@ def claim(store, worker="local", capacity=None, allowed=None):
             )
 
 
-def finish(store, job, status, result=None, error=None):
+def finish(store, job, status, result=None, error=None, commit=None):
     with store.db(True) as db:
         now = time.time()
         msg = redact(error or status)
@@ -90,6 +110,14 @@ def finish(store, job, status, result=None, error=None):
             params,
         ).fetchone():
             return False
+        if job["worker"] != "local":
+            lease = db.execute(
+                "SELECT lease FROM jobs WHERE id=?", (job["id"],)
+            ).fetchone()[0]
+            if (status == "lost" and lease > now) or (
+                status != "lost" and lease <= now
+            ):
+                return False
         db.execute(
             "UPDATE attempts SET status=?,finished=?,error=? WHERE job_id=? AND attempt=?",
             (status, now, msg if error else None, *params[:2]),
@@ -108,12 +136,37 @@ def finish(store, job, status, result=None, error=None):
         )
         from .experiments import update_batch
 
+        owner = db.execute(
+            "SELECT user_id FROM job_owners WHERE job_id=?", (job["id"],)
+        ).fetchone()
+        user_id = owner[0] if owner else None
+        if commit:
+            commit(db, user_id)
+        if status == "succeeded" and job["worker"] == "local":
+            from .release_gate import finish as review_outputs
+
+            review_outputs(db, job, user_id)
+        if (
+            status == "succeeded"
+            and user_id
+            and job["action"] in ("factory_train", "trans_run", "benchmark_trial")
+        ):
+            from .users import credit_db, ensure
+
+            ensure(db)
+            credit_db(
+                db,
+                user_id,
+                "benchmark" if job["action"] == "benchmark_trial" else "training",
+                job["id"],
+                job["worker"],
+            )
         update_batch(db, job)
         store.event(db, job["id"], msg)
         return True
 
 
-def _stop_windows_tree(proc):
+def stop_process_tree(proc):
     # A Windows venv interpreter or console entry point can be a launcher.
     # Its children may still own workspace locks after the launcher exits.
     processes = list(reversed(proc.children(recursive=True))) + [proc]
@@ -138,7 +191,7 @@ def stop_child(child, timeout=10):
     if child.poll() is None:
         if _WINDOWS:
             try:
-                _stop_windows_tree(psutil.Process(child.pid))
+                stop_process_tree(psutil.Process(child.pid))
             except psutil.NoSuchProcess:
                 pass
         else:
@@ -165,7 +218,7 @@ def stop_group(pid, job_id):
         ):
             return
         if _WINDOWS:
-            _stop_windows_tree(proc)
+            stop_process_tree(proc)
         else:
             descendants = proc.children(recursive=True)
             if os.getpgid(pid) != pid:
@@ -255,10 +308,10 @@ def child(store, id, attempt):
         finish(store, store.job(id), "failed", error=str(exc) or type(exc).__name__)
 
 
-def run_once(store, shutdown=None):
+def run_once(store, shutdown=None, only_id=None):
     from .system import machine
 
-    job = claim(store, capacity=machine(store)["capacity"])
+    job = claim(store, capacity=machine(store)["capacity"], only_id=only_id)
     if not job:
         return
     uid = job["id"]
@@ -277,6 +330,8 @@ def run_once(store, shutdown=None):
                 "UV_CACHE_DIR",
                 "SSL_CERT_FILE",
                 "CUDA_VISIBLE_DEVICES",
+                "HIP_VISIBLE_DEVICES",
+                "ROCR_VISIBLE_DEVICES",
             )
             or (
                 _WINDOWS

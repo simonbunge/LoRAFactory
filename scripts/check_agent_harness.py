@@ -6,6 +6,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.runner import run_once
 from lorafactory.store import Store
@@ -61,6 +66,7 @@ with tempfile.TemporaryDirectory(prefix="lorafactory-harness-") as tmp:
     store.call("benchmark_launch", {"id": exp["id"]})
     job = run_once(store)
     assert job["status"] == "succeeded", job
+    review_store_outputs(store, [job["id"]], "benchmark", 1)
     result = store.list("benchmark_result")[0]["results"][0]
     assert result["trace"][0]["event"] == "generation"
     print(

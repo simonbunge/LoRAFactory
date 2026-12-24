@@ -344,6 +344,11 @@ def test_failed_trial_retry_keeps_one_result(tmp_path, monkeypatch):
             ).fetchone()[0]
             == 2
         )
+    from scripts._fixture_approvals import review_store_outputs
+
+    store = Store(store.root)
+    assert store.call("benchmark_comparison", {"id": exp["id"]})["facts"] == []
+    review_store_outputs(store, [jobid], "benchmark", 1)
     assert len(store.list("benchmark_result")) == 1
     store = Store(store.root)
     assert len(store.call("benchmark_comparison", {"id": exp["id"]})["facts"]) == 1
@@ -537,6 +542,11 @@ def test_performance_warmup_excluded_from_token_throughput(tmp_path, monkeypatch
     job = claim(store)
     child(store, job["id"], job["attempt"])
     assert store.job(job["id"])["status"] == "succeeded"
+    from scripts._fixture_approvals import review_store_outputs
+
+    store = Store(store.root)
+    assert not store.list("benchmark_score_pass")
+    review_store_outputs(store, [job["id"]], "benchmark", 1)
     score = store.list("benchmark_score_pass")[0]["score"]
     assert score["expected"] == 1 and score["performance"]["output_tokens"] == 2
     assert score["performance"]["window_seconds"] == 0.25

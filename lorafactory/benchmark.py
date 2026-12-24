@@ -11,8 +11,11 @@ import hashlib
 import io
 import json
 import math
+from subprocess import TimeoutExpired
 from time import perf_counter
 from typing import Any
+
+import httpx
 
 
 def canonical(value: Any) -> str:
@@ -177,13 +180,32 @@ def preview_experiment(spec: dict) -> dict:
             ),
             None,
         )
+        binding = selected["engines"].get("binding")
         if (
-            selected["bases"].get("supported_engines") is not None
-            and selected["engines"]["id"] not in selected["bases"]["supported_engines"]
+            not shared_reason
+            and not binding
+            and (
+                selected["bases"].get("supported_engines") is not None
+                and selected["engines"]["id"]
+                not in selected["bases"]["supported_engines"]
+            )
         ):
             shared_reason = (
                 "Base format or architecture is unsupported by the selected engine"
             )
+        if (
+            not shared_reason
+            and binding
+            and (
+                binding["model_id"] != selected["bases"]["id"]
+                or binding["model_digest"] != selected["bases"].get("digest")
+            )
+        ):
+            shared_reason = (
+                "Managed server is bound to a different model or model revision"
+            )
+        if not shared_reason and binding and selected["harnesses"]["id"] != "direct":
+            shared_reason = "Managed servers currently support the direct harness only"
         if (
             selected["workloads"].get("mode") == "custom_agent"
             and selected["harnesses"]["id"] != "agent-readonly"
@@ -205,7 +227,12 @@ def preview_experiment(spec: dict) -> dict:
                 continue
             reason = shared_reason
             if adapter and not reason:
-                if adapter.get("available") is False:
+                if binding and (
+                    binding.get("adapter_id") != adapter["id"]
+                    or binding.get("adapter_digest") != adapter.get("digest")
+                ):
+                    reason = "Managed server is bound to a different adapter or adapter revision"
+                elif adapter.get("available") is False:
                     reason = adapter.get("reason", "Adapter files are unavailable")
                 elif not adapter.get("target_base"):
                     reason = "Adapter target base is unknown. Verify lineage and compatibility first."
@@ -485,12 +512,26 @@ def _resolve(store, p):
             }
         )
     spec["workloads"] = workloads
-    # The local Transformers engine is the only engine integrated here.
+    # Freeze exact managed-server identity and configuration in the plan.
     engines = []
     for selection in p.get("engines", []):
         ident = selection if isinstance(selection, str) else selection["id"]
         if ident in ("transformers-local", "torch-gpt2-local"):
             engines.append({"id": ident})
+        elif ident.startswith("server:"):
+            try:
+                from .engines import server_binding
+
+                binding = server_binding(store, ident.removeprefix("server:"))
+                engines.append({"id": ident, "binding": binding})
+                for base in bases:
+                    if (
+                        base.get("id") == binding["model_id"]
+                        and base.get("digest") == binding["model_digest"]
+                    ):
+                        base["supported_engines"].append(ident)
+            except (ValueError, KeyError) as exc:
+                engines.append({"id": ident, "available": False, "reason": str(exc)})
         else:
             engines.append(
                 {
@@ -541,6 +582,16 @@ def _resolve(store, p):
                         for b in bases
                     )
                     and o.get("passed")
+                    and (
+                        not (o.get("engine_id") or "").startswith("server:")
+                        or any(
+                            engine["id"] == o["engine_id"]
+                            and engine.get("binding")
+                            and o.get("engine_binding_digest")
+                            == digest(engine["binding"])
+                            for engine in engines
+                        )
+                    )
                 }
             )
             successful = bool(supported_engines)
@@ -613,6 +664,20 @@ def _plan(store, p):
     return spec, preview_experiment(spec)
 
 
+def _check_server_binding(store, item):
+    """Revalidate the exact server, assets and installation frozen in a plan."""
+    from .engines import server_binding
+
+    ident = item["id"]
+    expected = item.get("binding")
+    if not ident.startswith("server:") or not expected:
+        raise ValueError("Managed server was not available in the frozen plan")
+    current = server_binding(store, ident.removeprefix("server:"))
+    if current != expected:
+        raise ValueError("Managed server changed since preview. Review a new plan.")
+    return current
+
+
 def handle(store, action, p):
     if action == "benchmark_workload_create":
         return store.put("benchmark_workload", validate_workload(p))
@@ -646,6 +711,17 @@ def handle(store, action, p):
         exp = store.get(p["id"], "benchmark_experiment")
         from .experiments import launch
 
+        used = {
+            c["engines"]
+            for c in exp["plan"]["conditions"]
+            if any(
+                cell["condition_id"] == c["id"] and cell["eligible"]
+                for cell in exp["plan"]["cells"]
+            )
+        }
+        for item in exp["spec"]["engines"]:
+            if item["id"] in used and item["id"].startswith("server:"):
+                _check_server_binding(store, item)
         return launch(store, exp, p.get("job_budget", 10000))
     if action == "benchmark_probe":
         base, _ = _asset(store, p["base_id"], "model")
@@ -658,7 +734,21 @@ def handle(store, action, p):
         if target != base["id"]:
             raise ValueError("Adapter declared target does not match the selected base")
         engine_id = p.get("engine_id", "transformers-local")
-        if engine_id not in ("transformers-local", "torch-gpt2-local"):
+        binding = None
+        if engine_id.startswith("server:"):
+            from .engines import server_binding
+
+            binding = server_binding(store, engine_id.removeprefix("server:"))
+            if (
+                binding["model_id"] != base["id"]
+                or binding["model_digest"] != base["manifest_digest"]
+                or binding.get("adapter_id") != adapter["id"]
+                or binding.get("adapter_digest") != adapter["manifest_digest"]
+            ):
+                raise ValueError(
+                    "Managed server is not bound to the selected model and adapter revisions"
+                )
+        elif engine_id not in ("transformers-local", "torch-gpt2-local"):
             raise ValueError("Unsupported engine")
         return store.enqueue(
             action,
@@ -669,6 +759,7 @@ def handle(store, action, p):
                 "adapter_id": adapter["id"],
                 "adapter_digest": adapter["manifest_digest"],
                 "prompt": p.get("prompt", "Hello"),
+                **({"engine_binding": binding} if binding else {}),
             },
         )
     if action == "benchmark_isolation_probe":
@@ -1023,16 +1114,36 @@ def execute(store, action, p, job_id):
     if action == "benchmark_probe":
         base = catalog.resolve_verified(p["base_id"], p["base_digest"])
         adapter = catalog.resolve_verified(p["adapter_id"], p["adapter_digest"])
-        result = _inference(
-            base["path"],
-            adapter["path"],
-            p["prompt"],
-            0,
-            1,
-            120,
-            p.get("engine_id", "transformers-local"),
-        )
-        if not result.get("active_adapter"):
+        engine_id = p.get("engine_id", "transformers-local")
+        if engine_id.startswith("server:"):
+            from .engines import infer
+
+            binding = _check_server_binding(
+                store, {"id": engine_id, "binding": p.get("engine_binding")}
+            )
+            result = infer(
+                store,
+                binding,
+                p["prompt"],
+                adapter_id=p["adapter_id"],
+                seed=0,
+                max_new_tokens=1,
+                timeout=120,
+            )
+        else:
+            result = _inference(
+                base["path"],
+                adapter["path"],
+                p["prompt"],
+                0,
+                1,
+                120,
+                engine_id,
+            )
+        if not result.get("active_adapter") or (
+            engine_id.startswith("server:")
+            and result["active_adapter"] != p["adapter_id"]
+        ):
             raise ValueError("Engine did not acknowledge adapter activation")
         return store.put(
             "benchmark_probe",
@@ -1044,6 +1155,11 @@ def execute(store, action, p, job_id):
                 "adapter_digest": p["adapter_digest"],
                 "passed": True,
                 "evidence": result.get("active_adapter"),
+                **(
+                    {"engine_binding_digest": digest(binding)}
+                    if engine_id.startswith("server:")
+                    else {}
+                ),
             },
         )
     if action == "benchmark_isolation_probe":
@@ -1211,6 +1327,27 @@ def execute(store, action, p, job_id):
     if cell["adapter"]:
         item = next(x for x in exp["spec"]["adapters"] if x["id"] == cell["adapter"])
         adapter = catalog.resolve_verified(item["id"], item["digest"])
+    engine_id = condition["engines"]
+    binding = None
+    if engine_id.startswith("server:"):
+        selected = next(x for x in exp["spec"]["engines"] if x["id"] == engine_id)
+        binding = _check_server_binding(store, selected)
+        if (
+            binding["model_id"] != cell["base"]
+            or binding["model_digest"] != base_spec["digest"]
+            or (
+                cell["adapter"] is not None
+                and (
+                    binding.get("adapter_id") != cell["adapter"]
+                    or binding.get("adapter_digest") != item["digest"]
+                )
+            )
+        ):
+            raise ValueError("Frozen server does not match the trial inputs")
+        if condition["harnesses"] != "direct":
+            raise ValueError(
+                "Managed servers currently support the direct harness only"
+            )
     workload = store.get(condition["workloads"], "benchmark_workload")
     expected_digest = next(
         x["digest"] for x in exp["spec"]["workloads"] if x["id"] == workload["id"]
@@ -1254,7 +1391,9 @@ def execute(store, action, p, job_id):
         # endpoint before joining the reader if the startup deadline expires.
         with ThreadPoolExecutor(max_workers=1) as reader:
             try:
-                line = reader.submit(endpoint_process.stdout.readline).result(timeout=15)
+                line = reader.submit(endpoint_process.stdout.readline).result(
+                    timeout=15
+                )
                 endpoint = "http://127.0.0.1:" + str(json.loads(line)["port"])
             except Exception as exc:
                 stop_child(endpoint_process)
@@ -1303,17 +1442,39 @@ def execute(store, action, p, job_id):
                         }
                     )
                 else:
-                    output = _inference(
-                        base["path"],
-                        adapter["path"] if adapter else None,
-                        case["prompt"],
-                        p["seed"],
-                        int(case.get("max_new_tokens", 16)),
-                        int(case.get("timeout", 120)),
-                        condition["engines"],
-                    )
-                    if adapter and not output.get("active_adapter"):
+                    if binding:
+                        from .engines import infer
+
+                        output = infer(
+                            store,
+                            binding,
+                            case["prompt"],
+                            adapter_id=cell["adapter"],
+                            seed=p["seed"],
+                            max_new_tokens=int(case.get("max_new_tokens", 16)),
+                            timeout=int(case.get("timeout", 120)),
+                        )
+                    else:
+                        output = _inference(
+                            base["path"],
+                            adapter["path"] if adapter else None,
+                            case["prompt"],
+                            p["seed"],
+                            int(case.get("max_new_tokens", 16)),
+                            int(case.get("timeout", 120)),
+                            engine_id,
+                        )
+                    if (adapter and not output.get("active_adapter")) or (
+                        binding and output.get("active_adapter") != cell["adapter"]
+                    ):
                         raise RuntimeError("Adapter activation acknowledgement missing")
+                    if binding and (
+                        type(output.get("output_tokens")) is not int
+                        or output["output_tokens"] < 0
+                    ):
+                        raise RuntimeError(
+                            "Managed server did not report output token count"
+                        )
                     results.append(
                         {
                             "case_id": case["id"],
@@ -1321,11 +1482,15 @@ def execute(store, action, p, job_id):
                             "status": "succeeded",
                             "output": output["text"],
                             "input_tokens": output.get("input_tokens"),
-                            "output_tokens": len(output.get("output_ids", [])),
+                            "output_tokens": (
+                                output.get("output_tokens")
+                                if binding
+                                else len(output.get("output_ids", []))
+                            ),
                             "elapsed_seconds": perf_counter() - started,
                         }
                     )
-            except __import__("subprocess").TimeoutExpired:
+            except (TimeoutExpired, httpx.TimeoutException, TimeoutError):
                 results.append(
                     {
                         "case_id": case["id"],
@@ -1351,13 +1516,18 @@ def execute(store, action, p, job_id):
             "results": results,
             "job_id": job_id,
             "seed_honored": False,
-            "seed_note": "Local greedy inference is deterministic and does not use sampling seeds",
+            "seed_note": (
+                "Managed server seed handling was not independently verified"
+                if binding
+                else "Local greedy inference is deterministic and does not use sampling seeds"
+            ),
             "training_overlap": cell.get(
                 "training_overlap", {"status": "not_applicable", "case_ids": []}
             ),
             "measurement_window_seconds": (measurement_end - measurement_start)
             if measurement_start is not None and measurement_end is not None
             else None,
+            **({"engine_binding": binding} if binding else {}),
         },
         id=p["trial_id"],
     )

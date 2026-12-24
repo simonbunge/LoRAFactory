@@ -1,35 +1,51 @@
 /* LoRAFactory uses one service for browser and MCP actions. */
 const { createApp } = Vue;
 const app = createApp({
+  mixins: [window.UserView, window.FleetView, window.WorkloadView, window.ExecutionView, window.ApprovalView, window.CampaignView],
   data() {
     return {
-      page: 'Overview', loading: false, busy: false, error: '', message: '', assets: [], jobs: [], settings: {}, records: [], workers: [], storage: {}, cleanupBefore: '', cleanupReview: null,
-      multipleChoice: {name: '', release: '', split: '', cases: '[]'}, workloadForm: {name: '', mode: 'custom_prompt', cases: '[\n  {"id": "case-1", "prompt": "Hello", "expected": "Hello"}\n]'},
+      account: {role:'user'}, portal: false, signedIn: false, page: 'Overview', loading: false, busy: false, error: '', message: '', assets: [], jobs: [], settings: {}, records: [], workers: [], storage: {}, cleanupBefore: '', cleanupReview: null,
+      multipleChoice: {name: '', release: '', split: '', cases: '[]'},
       experimentForm: {base: '', adapter: '', workload: '', extraBases: [], extraAdapters: [], extraWorkloads: [], combination: 'cartesian', include: '[]', exclude: '[]', harness: 'direct', engine: 'transformers-local', repetitions: 3}, experimentPreview: null, resultExperiment: '', resultData: null, analysisResult: null, resultBaseline: '', resultMetric: 'task_success', viewName: '', selectedView: '', savedViews: [], scoreForm: {trial_id: '', kind: 'exact', tolerance: 0, profile_id: '', rubric: ''}, remoteScore: {trial_id: '', worker_id: ''}, remoteScorePreview: null,
       profileForm: {name: '', role: 'reviewer', endpoint: '', model: '', token_env: '', limit: 10, timeout: 30, allow: false}, watches: [], findings: [], watchForm: {name: '', query: '', cron: '0 9 * * *', timezone: 'UTC', kind: 'model', limit: 100, reviewer: ''}, hubForm: {repo_id: '', repo_type: 'model', kind: 'model', revision: 'main', token_env: '', high_performance: false}, hubPreview: null, publishForm: {asset_id: '', repo_id: '', branch: 'main', token_env: ''}, publicationPreview: null,
       dataForm: {dataset_id: '', messages: '', input: '', prompt: 'prompt', completion: 'completion', validation_fraction: 0, drop_invalid: false}, dataInspection: null, mixForm: {data_id: '', weight: 1, extra: [], draws: 100}, specialistForm: {name: '', objective: '', mix_id: ''}, factoryForm: {method: 'direct_sft', target_ids: [], mix_id: '', specialist_id: '', seeds: '', variations: '', prepare_kit: false, authorised_retention: false, source_adapter_id: '', source_base_id: '', cross_mapping: '[]', decomposition_rank: 4, export_rank: 4, kit_id: ''}, factoryPlan: null, transSettings: {desired: 10, budget: 100, threshold: 0.5, allow_truncated_teacher: false}, trainingPreset: {trainer: 'unsloth', device: '', installation_id: '', selection: 'final', quantization: 'none', steps: 10, save_steps: 10, learning_rate: .0002, seed: 42, target_modules: 'q_proj, v_proj', rank: 4, alpha: 8, max_length: 512, micro_batch: 1, accumulation: 1}, kitForm: {data_id: '', source_base_id: '', source_adapter_id: '', authorised_retention: false}, kitPlan: null, tokenForm: {data_id: '', base_id: '', index: 0, max_length: 64}, tokenResult: null, kitImport: {path: '', source_base_id: '', source_adapter_id: '', authorised_retention: false, validation_cases: '[]'}, kitImportPlan: null, recipes: [], runtimePreview: null,
       unslothDevice: '', trainerDeviceInitialized: false,
+      engineForm: {engine: 'llama.cpp', tag: '', target: ''}, engineReleases: [], engineTargets: [], engineReleasePage: 0, engineHasMore: false, engineReleaseLoading: false, engineReleaseError: '', engineInstallPreview: null,
+      engineData: {root: '', installations: [], servers: [], defaults: {}}, engineUninstallReview: null, enginePinJob: null,
+      serverForm: {id: '', name: '', installation_id: '', model_id: '', adapter_id: '', host: '127.0.0.1', port: null, template: ''}, serverPreview: null,
+      selectedEngineServer: '', engineServerLog: '', engineLogError: '', previousEngineAdapter: '',
       trialDetail: null, isolationForm: {base_id: '', adapter_a: '', adapter_b: '', prompt: 'hello', tolerance: 0.00001}, conversionForm: {method: 'adapter_dtype', base_id: '', adapter_id: '', dtype: 'float32'}, conversionPlan: null, assetKind: 'all', assetSearch: '', jobSearch: '', selectedAsset: null, selectedJob: null,
       jobDetail: null, jobEvents: [], checkpoints: [], probeBase: '', probeEngine: 'transformers-local', isolationEvidence: '', showImport: false, importForm: {name: '', kind: 'model', path: '', linked: false}, importPreview: null,
       navigation: [
         {name: 'Overview', icon: '◫'}, {name: 'Discover', icon: '⌕'}, {name: 'Library', icon: '▤'},
-        {name: 'Runtimes', icon: '▣'}, {name: 'Factory', icon: '◇'}, {name: 'Workloads', icon: '☷'},
-        {name: 'Experiments', icon: '⚗'}, {name: 'Results', icon: '▥'}, {name: 'Jobs', icon: '◷'},
+        {name: 'Workers', icon: '▤'}, {name: 'Users', icon: '◎'}, {name: 'Runtimes', icon: '▣'}, {name: 'Engines', icon: '⚙'}, {name: 'Factory', icon: '◇'}, {name: 'Workloads', icon: '☷'},
+        {name: 'Experiments', icon: '⚗'}, {name: 'Results', icon: '▥'}, {name: 'Jobs', icon: '◷'}, {name: 'Approvals', icon: '✓'}, {name: 'Bulk jobs', icon: '▥'},
         {name: 'Publish', icon: '↗'}, {name: 'Settings', icon: '⚙'}
       ],
-      descriptions: {Discover: 'Find and review new models and datasets.', Runtimes: 'Manage workers and verified software.', Factory: 'Create and transfer specialist adapters.', Workloads: 'Prepare cases and scoring rules.', Experiments: 'Plan and run comparisons.', Results: 'Explore saved benchmark comparisons.', Publish: 'Review and publish selected artifacts.'}
+      descriptions: {Discover: 'Find and review new models and datasets.', Runtimes: 'Manage workers and verified software.', Engines: 'Install and run inference servers.', Factory: 'Create and transfer specialist adapters.', Workloads: 'Prepare cases and scoring rules.', Experiments: 'Plan and run comparisons.', Results: 'Explore saved benchmark comparisons.', Publish: 'Review and publish selected artifacts.'}
     };
   },
   computed: {
+    isAdmin() { return this.account.role === 'admin'; },
+    visibleNavigation() {
+      const accessible = ['Overview','Workers','Library','Factory','Experiments','Results','Jobs','Approvals'];
+      return this.navigation.filter(row => this.isAdmin || accessible.includes(row.name));
+    },
     profiles() { return this.records.filter(r => r.kind === 'profile'); },
     transferKits() { return this.records.filter(r => r.kind === 'transfer_kit'); },
     specialists() { return this.records.filter(r => r.kind === 'specialist'); },
     preparedData() { return this.records.filter(r => r.kind === 'prepared_data'); },
     mixes() { return this.records.filter(r => r.kind === 'training_mix'); },
-    installations() { return this.records.filter(r => r.kind === 'installation'); },
+    installations() { if (this.executorId !== 'local') return this.remoteInventory.installations || []; return this.records.filter(r => r.kind === 'installation'); },
+    engineInstallations() { return this.engineData.installations || []; },
+    verifiedEngineInstallations() { return this.engineInstallations.filter(r => r.status === 'verified'); },
+    engineServers() { return this.engineData.servers || []; },
+    availableEngineServers() { return this.engineServers.filter(r => r.status === 'running'); },
+    selectedServer() { return this.engineServers.find(r => r.id === this.selectedEngineServer); },
+    selectedEngineInstallation() { return this.engineInstallations.find(r => r.id === this.serverForm.installation_id); },
     trainerInstallations() { return this.installations.filter(i => i.role === 'trainer' && i.recipe?.device === this.trainingPreset.device); },
     trainerDevices() { const devices = new Map(); for (const recipe of this.recipes) if (recipe.role === 'trainer' && recipe.device && !devices.has(recipe.device)) devices.set(recipe.device, {value: recipe.device, label: recipe.device_label || recipe.name || recipe.device}); return [...devices.values()]; },
-    workloads() { return this.records.filter(r => r.kind === 'benchmark_workload'); },
+    workloads() { return this.currentWorkloadVersions; },
     experiments() { return this.records.filter(r => r.kind === 'benchmark_experiment'); },
     assetTabs() { return [{label: 'All assets', value: 'all', count: () => this.assets.length}, ...['model', 'adapter', 'dataset'].map(k => ({label: k === 'model' ? 'Models' : k === 'adapter' ? 'Adapters' : 'Datasets', value: k, count: () => this.assets.filter(a => a.kind === k).length}))]; },
     filteredAssets() { const q = this.assetSearch.toLowerCase(); return this.assets.filter(a => (this.assetKind === 'all' || a.kind === this.assetKind) && JSON.stringify(a).toLowerCase().includes(q)); },
@@ -41,6 +57,8 @@ const app = createApp({
   },
   watch: {
     'scoreForm.trial_id': function() {this.readTrial();},
+    engineForm: {deep: true, handler() { this.engineInstallPreview = null; }},
+    serverForm: {deep: true, handler() { this.serverPreview = null; }},
     conversionForm: {deep: true, handler() { this.conversionPlan = null; }},
     importForm: {deep: true, handler() { this.importPreview = null; }},
     experimentForm: {deep: true, handler() { this.experimentPreview = null; }},
@@ -61,6 +79,11 @@ const app = createApp({
     'hubForm.repo_id'() { this.hubPreview = null; }, 'hubForm.repo_type'() { this.hubPreview = null; }, 'hubForm.kind'() { this.hubPreview = null; }, 'hubForm.revision'() { this.hubPreview = null; }
   },
   methods: {
+    async signOut() {
+      await this.request('/account/logout', {});
+      location.replace('/');
+      location.reload();
+    },
     async readTrial() {
       const id = this.scoreForm.trial_id;
       this.trialDetail = null;
@@ -73,16 +96,268 @@ const app = createApp({
     async request(url, data) {
       const response = await fetch(url, data === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
       const body = await response.json().catch(() => ({}));
+      if (response.status === 401 && this.portal) location.reload();
       if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail || body));
       return body;
     },
-    async action(name, params) { return this.request('/api/' + name, params); },
+    async action(name, params) { if (!this.isAdmin && !this.executorId && workerOperations.has(name)) throw new Error('Choose your registered worker first.'); if (this.executorId !== 'local') return this.remoteAction(name, params, this.executorId); return this.request('/api/' + name, params); },
+    showEngineServers() {
+      document.getElementById('engine-servers')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    },
+    async loadEngineReleases(append = false) {
+      if (this.engineReleaseLoading) return;
+      const engine = this.engineForm.engine;
+      const page = append ? this.engineReleasePage + 1 : 1;
+      this.engineReleaseLoading = true;
+      this.engineReleaseError = '';
+      if (!append) {
+        this.engineReleases = [];
+        this.engineTargets = [];
+        this.engineReleasePage = 0;
+        this.engineHasMore = false;
+        this.engineForm.tag = '';
+        this.engineForm.target = '';
+      }
+      try {
+        const result = await this.action('engine_releases', {engine, page});
+        if (engine !== this.engineForm.engine) return;
+        this.engineReleases = append
+          ? [...this.engineReleases, ...result.items.filter(item => !this.engineReleases.some(old => old.tag === item.tag))]
+          : result.items;
+        this.engineTargets = result.targets || [];
+        this.engineReleasePage = result.page;
+        this.engineHasMore = !!result.has_more;
+        if (!this.engineForm.target) this.engineForm.target = result.default_target || '';
+      } catch(e) {
+        this.engineReleaseError = e.message;
+      } finally {
+        this.engineReleaseLoading = false;
+      }
+    },
+    async reviewEngineInstall() {
+      this.busy = true;
+      this.error = '';
+      const params = {...this.engineForm};
+      try {
+        const result = await this.action('engine_install_preview', params);
+        if (JSON.stringify(params) === JSON.stringify(this.engineForm)) this.engineInstallPreview = result;
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    async installEngine(checksumOnly = false) {
+      this.busy = true;
+      this.error = '';
+      const params = {...this.engineForm};
+      try {
+        const job = await this.action(checksumOnly ? 'engine_pin_release' : 'engine_install', {...params, digest: this.engineInstallPreview.digest});
+        this.engineInstallPreview = null;
+        if (checksumOnly) this.enginePinJob = {id: job.id, params};
+        this.message = checksumOnly ? 'Calculating checksums. Follow progress in Jobs.' : 'Engine installation queued. Follow its progress in Jobs.';
+        await this.refresh();
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    async refreshEngineData() {
+      this.engineData = await this.action('engine_list', {});
+      if (this.selectedEngineServer && this.engineServers.some(s => s.id === this.selectedEngineServer)) {
+        if (this.message === 'Server saved and starting.' && this.selectedServer?.status !== 'starting') {
+          this.message = this.selectedServer?.status === 'running' ? 'Server running at ' + this.selectedServer.endpoint : '';
+        }
+        await this.readEngineLogs(this.selectedEngineServer);
+      }
+    },
+    engineTemplateChanged() {
+      const installation = this.selectedEngineInstallation;
+      const defaults = installation && this.engineData.defaults?.[installation.engine];
+      if (!defaults) return;
+      const field = this.serverForm.adapter_id ? 'adapter_template' : 'base_template';
+      this.serverForm.template = defaults[field] || '';
+      const oldDefault = Object.values(this.engineData.defaults).some(item => item.port === this.serverForm.port);
+      if (!this.serverForm.port || oldDefault) this.serverForm.port = defaults.port;
+    },
+    updateAdapterTemplate(previous) {
+      const defaults = this.engineData.defaults?.[this.selectedEngineInstallation?.engine];
+      const previousField = previous ? 'adapter_template' : 'base_template';
+      const nextField = this.serverForm.adapter_id ? 'adapter_template' : 'base_template';
+      const template = this.serverForm.template;
+      if (defaults && (!template || template === defaults[previousField] || template.startsWith(defaults[previousField] + ' '))) {
+        this.serverForm.template = defaults[nextField] + template.slice(defaults[previousField].length);
+      }
+    },
+    serverPayload() {
+      const s = this.serverForm;
+      return {
+        ...(s.id ? {id: s.id} : {}),
+        name: s.name,
+        installation_id: s.installation_id,
+        model_id: s.model_id,
+        adapter_id: s.adapter_id || null,
+        host: s.host,
+        port: Number(s.port),
+        template: s.template
+      };
+    },
+    resetServer() {
+      this.serverForm = {
+        id: '', name: '', installation_id: '', model_id: '', adapter_id: '',
+        host: '127.0.0.1', port: null, template: ''
+      };
+      this.previousEngineAdapter = '';
+      this.serverPreview = null;
+    },
+    editServer(server) {
+      this.serverForm = {
+        id: server.id,
+        name: server.name,
+        installation_id: server.installation_id,
+        model_id: server.model_id,
+        adapter_id: server.adapter_id || '',
+        host: server.host,
+        port: server.port,
+        template: server.template
+      };
+      this.previousEngineAdapter = this.serverForm.adapter_id;
+      this.serverPreview = null;
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    },
+    async reviewServer() {
+      this.busy = true;
+      this.error = '';
+      const params = this.serverPayload();
+      try {
+        const result = await this.action('engine_preview', params);
+        if (JSON.stringify(params) === JSON.stringify(this.serverPayload())) this.serverPreview = result;
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    async saveServer(start = false) {
+      this.busy = true;
+      this.error = '';
+      try {
+        const server = await this.action('engine_save', {...this.serverPayload(), digest: this.serverPreview.digest});
+        this.serverPreview = null;
+        this.message = 'Server configuration saved.';
+        if (start) {
+          try {
+            await this.action('engine_start', {id: server.id, digest: server.plan_digest});
+            this.message = 'Server saved and starting.';
+          } catch(e) {
+            this.error = 'Server saved, but it could not start. ' + e.message;
+          }
+        }
+        this.selectedEngineServer = server.id;
+        this.resetServer();
+        await this.refresh();
+        this.$nextTick(this.showEngineServers);
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    async serverAction(action, server) {
+      if (action === 'delete' && !window.confirm('Remove this server configuration? Its engine installation and assets will remain.')) return;
+      this.busy = true;
+      this.error = '';
+      try {
+        const digest = ['start', 'restart'].includes(action) ? {digest: server.plan_digest} : {};
+        await this.action('engine_' + action, {id: server.id, ...digest});
+        this.message = action === 'delete' ? 'Server configuration removed.' : 'Server ' + action + ' requested.';
+        if (action === 'delete' && this.selectedEngineServer === server.id) {
+          this.selectedEngineServer = '';
+          this.engineServerLog = '';
+        }
+        await this.refresh();
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    async readEngineLogs(id) {
+      try {
+        const result = await this.action('engine_logs', {id});
+        if (this.selectedEngineServer === id) {
+          const output = document.getElementById('engine-log-output');
+          const follow = !output || output.scrollHeight - output.scrollTop - output.clientHeight < 12;
+          this.engineServerLog = result.text || '';
+          this.engineLogError = '';
+          if (follow) this.$nextTick(() => {
+            const log = document.getElementById('engine-log-output');
+            if (log) log.scrollTop = log.scrollHeight;
+          });
+        }
+      } catch(e) {
+        if (this.selectedEngineServer === id) this.engineLogError = e.message;
+      }
+    },
+    async selectEngineLogs(id) {
+      this.selectedEngineServer = id;
+      this.engineServerLog = '';
+      this.engineLogError = '';
+      await this.readEngineLogs(id);
+    },
+    async previewEngineUninstall(id) {
+      this.busy = true;
+      this.error = '';
+      try {
+        this.engineUninstallReview = {id, ...(await this.action('engine_uninstall_preview', {id}))};
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
+    async uninstallEngine() {
+      this.busy = true;
+      this.error = '';
+      try {
+        await this.action('engine_uninstall', {id: this.engineUninstallReview.id, digest: this.engineUninstallReview.digest});
+        this.engineUninstallReview = null;
+        this.message = 'Installation removed.';
+        await this.refresh();
+      } catch(e) {
+        this.error = e.message;
+      } finally {
+        this.busy = false;
+      }
+    },
     async refresh() {
       this.loading = true;
       try {
         const [state, catalog] = await Promise.all([this.request('/api/state'), this.action('catalog_list', {})]);
+        this.portal = !!state.portal;
+        this.account = state.account || {name:'Owner',role:'admin'};
+        if (!this.isAdmin && this.executorId === 'local') this.executorId = '';
+        if (!this.visibleNavigation.some(n => n.name === this.page)) this.page = 'Overview';
+        this.signedIn = true;
         this.settings = {imports: state.imports, data_dir: state.data_dir || state.root};
         this.jobs = state.jobs || [];
+        if (this.enginePinJob && this.page === 'Engines') {
+          const pending = this.enginePinJob;
+          const job = this.jobs.find(j => j.id === pending.id);
+          if (job && ['succeeded', 'failed', 'cancelled'].includes(job.status)) {
+            this.enginePinJob = null;
+            if (JSON.stringify(pending.params) === JSON.stringify(this.engineForm)) {
+              if (job.status === 'succeeded') {
+                this.message = 'Checksums calculated. Review the files before installing.';
+                await this.reviewEngineInstall();
+              } else {
+                this.error = job.error || 'Checksum download cancelled.';
+                this.message = '';
+              }
+            }
+          }
+        }
         this.workers = state.workers || [];
         if (!this.eventSource && window.EventSource) {
           this.eventSource = new EventSource('/api/events?after=' + state.cursor);
@@ -96,8 +371,14 @@ const app = createApp({
         if (this.page === 'Settings') this.storage = (await this.action('storage', {})).bytes || {};
         this.records = state.records || [];
         this.assets = catalog.assets || [];
+        await this.refreshInventory();
+        if (this.page === 'Approvals') await this.refreshApprovals();
+        if (this.page === 'Bulk jobs' && this.isAdmin) await this.refreshCampaigns();
+        if (this.page === 'Users') await this.userRefresh();
+        if (['Workloads', 'Experiments'].includes(this.page)) await this.refreshWorkloadList();
         if (this.page === 'Discover') { const [w, f] = await Promise.all([this.action('watch_list', {}), this.action('finding_list', {})]); this.watches = w.watches || []; this.findings = f.findings || []; }
         if (this.page === 'Results') this.savedViews = (await this.action('benchmark_views', {})).items || [];
+        if (['Engines', 'Experiments', 'Library'].includes(this.page)) await this.refreshEngineData();
         if (this.page === 'Runtimes' || (this.page === 'Factory' && !this.trainerDeviceInitialized)) {
           const recipes = await this.action('runtime_recipes', {});
           this.recipes = recipes.items || [];
@@ -113,7 +394,7 @@ const app = createApp({
       } catch (e) { this.error = e.message; }
       finally { this.loading = false; }
     },
-    async navigate(page) { if (this.page === 'Results' && page !== 'Results') await this.clearDashboard(); this.page = page; this.error = ''; this.message = ''; history.replaceState(null, '', '#' + page.toLowerCase()); this.refresh(); },
+    async navigate(page) { if (!this.visibleNavigation.some(n => n.name === page)) return; if (this.page === 'Results' && page !== 'Results') await this.clearDashboard(); this.page = page; this.error = ''; this.message = ''; history.replaceState(null, '', '#' + encodeURIComponent(page.toLowerCase())); this.refresh(); if (page === 'Engines' && !this.engineReleases.length && !this.engineReleaseError) this.loadEngineReleases(); },
     async probeWorker(id) { this.busy = true; this.error = ''; try { await this.action('worker_probe', {worker_id: id}); this.message = 'Worker probe submitted.'; await this.refresh(); } catch(e) { this.error = e.message; } finally { this.busy = false; } },
     async previewCleanup() { this.error = ''; try { this.cleanupReview = await this.action('cleanup_preview', {before: new Date(this.cleanupBefore).getTime()/1000}); } catch(e) { this.error = e.message; } },
     async cleanup() { this.busy = true; this.error = ''; try { await this.action('cleanup', {before: this.cleanupReview.before, review: this.cleanupReview}); this.cleanupReview = null; this.message = 'Reviewed event history removed.'; await this.refresh(); } catch(e) { this.error = e.message; } finally { this.busy = false; } },
@@ -159,11 +440,6 @@ const app = createApp({
     assetName(id) { return this.assets.find(a => a.id === id)?.name || this.short(id); },
     experimentPayload() { return {bases: [...new Set([this.experimentForm.base, ...this.experimentForm.extraBases])].map(id => ({id})), engines: [{id: this.experimentForm.engine}], workloads: [...new Set([this.experimentForm.workload, ...this.experimentForm.extraWorkloads])].map(id => ({id})), adapters: [...new Set([this.experimentForm.adapter, ...this.experimentForm.extraAdapters].filter(Boolean))].map(id => ({id})), harnesses: [{id: this.experimentForm.harness}], combination: this.experimentForm.combination, include: JSON.parse(this.experimentForm.include), exclude: JSON.parse(this.experimentForm.exclude), repetitions: this.experimentForm.repetitions}; },
     async importMultipleChoice() { this.busy = true; this.error = ''; try { await this.action('benchmark_multiple_choice_import', {...this.multipleChoice, cases: JSON.parse(this.multipleChoice.cases)}); this.message = 'Benchmark workload imported.'; await this.refresh(); } catch(e) { this.error = e.message; } finally { this.busy = false; } },
-    async createWorkload() {
-      this.busy = true; this.error = '';
-      try { await this.action('benchmark_workload_create', {name: this.workloadForm.name, mode: this.workloadForm.mode, cases: JSON.parse(this.workloadForm.cases)}); this.workloadForm.name = ''; this.message = 'Workload saved.'; await this.refresh(); }
-      catch (e) { this.error = e.message; } finally { this.busy = false; }
-    },
     async previewExperiment() {
       this.busy = true; this.error = '';
       try { this.experimentPreview = await this.action('benchmark_preview', this.experimentPayload()); }
@@ -177,7 +453,7 @@ const app = createApp({
     async controlExperiment(exp, action) { this.busy = true; this.error = ''; try { await this.action('experiment_control', {id: exp.id, action}); this.message = 'Experiment ' + action + ' requested.'; await this.refresh(); } catch(e) { this.error = e.message; } finally { this.busy = false; } },
     async launchExperiment(exp) {
       this.busy = true; this.error = '';
-      try { const result = await this.action('benchmark_launch', {id: exp.id}); this.message = result.count + ' trials submitted.'; await this.refresh(); }
+      try { if ((exp.remote_worker || 'local') !== this.executorId) throw new Error('Choose ' + (exp.remote_worker || 'local') + ' to launch this frozen plan.'); const result = await this.action('benchmark_launch', {id: exp.id}); this.message = result.count + ' trials submitted.'; await this.refresh(); }
       catch (e) { this.error = e.message; } finally { this.busy = false; }
     },
     async openResults(id) { this.page = 'Results'; this.resultExperiment = id; await this.loadResults(); },
@@ -228,8 +504,8 @@ const app = createApp({
       catch (e) { this.error = e.message; }
       finally { this.busy = false; }
     },
-    async selectJob(job) { this.selectedJob = job; this.jobDetail = null; this.jobEvents = []; this.checkpoints = []; try { const [detail, events] = await Promise.all([this.action('job', {id: job.id}), this.action('events', {job_id: job.id, after: 0})]); this.jobDetail = detail; this.jobEvents = events.items || []; if ((job.action === 'factory_train' && job.payload?.plan?.method === 'direct_sft') || job.action === 'trans_run') this.checkpoints = (await this.action('checkpoints', {id: job.id})).items || []; } catch (e) { this.error = e.message; } },
-    async recoverTraining(checkpoint, mode) { this.busy = true; this.error = ''; try { await this.action('recover_training', {id: this.selectedJob.id, step: checkpoint.step, digest: checkpoint.digest, mode}); this.message = 'Recovery job submitted.'; await this.refresh(); } catch(e) { this.error = e.message; } finally { this.busy = false; } },
+    async selectJob(job) { this.selectedJob = job; this.jobDetail = null; this.jobEvents = []; this.checkpoints = []; try { const [detail, events] = await Promise.all([this.action('job', {id: job.id}), this.action('events', {job_id: job.id, after: 0})]); this.jobDetail = detail; this.jobEvents = events.items || []; if (job.action === 'remote_execute') this.checkpoints = job.result?.checkpoints || []; if ((job.action === 'factory_train' && job.payload?.plan?.method === 'direct_sft') || job.action === 'trans_run') this.checkpoints = (await this.action('checkpoints', {id: job.id})).items || []; } catch (e) { this.error = e.message; } },
+    async recoverTraining(checkpoint, mode) { this.busy = true; this.error = ''; try { if (this.executorId !== this.selectedJob.worker) throw new Error('Choose '+this.selectedJob.worker+' to recover this checkpoint.'); await this.action('recover_training', {id: checkpoint.child_id || this.selectedJob.id, step: checkpoint.step, digest: checkpoint.digest, mode}); this.message = 'Recovery job submitted.'; await this.refresh(); } catch(e) { this.error = e.message; } finally { this.busy = false; } },
     async jobAction(action) {
       this.error = ''; this.busy = true;
       try { await this.action('control', {id: this.selectedJob.id, action}); this.message = 'Job ' + action + ' requested.'; await this.refresh(); }
@@ -241,9 +517,9 @@ const app = createApp({
     statusClass(v) { return ['verified', 'available', 'complete', 'succeeded'].includes(v) ? 'good' : ['failed', 'missing', 'error', 'cancelled'].includes(v) ? 'bad' : 'neutral'; }
   },
   mounted() {
-    const page = this.navigation.find(n => n.name.toLowerCase() === location.hash.slice(1).toLowerCase());
+    const page = this.navigation.find(n => n.name.toLowerCase() === location.hash.slice(1).toLowerCase().replaceAll('%20',' '));
     if (page) this.page = page.name;
-    this.refresh();
+    this.refresh().then(() => { if (this.page === 'Engines' && this.isAdmin) this.loadEngineReleases(); });
     this.timer = setInterval(() => this.refresh(), 10000);
   },
   unmounted() { clearInterval(this.timer); clearTimeout(this.eventRefresh); this.eventSource?.close(); }

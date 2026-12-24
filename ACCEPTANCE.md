@@ -4,6 +4,31 @@ The criteria follow specification v1.2. Results apply to the configurations reco
 
 ## Progress
 
+### Distributed execution, accounts and approvals · 0.5.0
+
+Implemented the [0.4.0 distributed milestone](LoRAFactory.md#139-distributed-execution-and-contributors--24-december-2026) and the [0.5.0 access, approval and batch requirements](LoRAFactory.md#1310-user-access-review-and-bulk-execution--24-december-2026) in one pair of server and worker packages. See [setup and enrolment](DISTRIBUTED.md), [workload curation](WORKLOADS.md), [package installation](RELEASES.md) and [verification evidence](evidence/distributed.md).
+
+- The authenticated portal assigned a registered worker to a regular contributor for training and matched benchmarking. The server refused direct main-node execution, another user's assignments and regular-user release attempts. User and worker HTTPS listeners passed a live local connection and revocation check.
+- Local and remote outputs stayed private pending administrator review. The multiple-specialist CPU campaign released one adapter, blocked a rejected sibling, waited for both trial decisions and reported one pair. Reopening the workspace and resubmitting the reviewed plan produced no duplicate jobs.
+- The final review passed 381 tests with ML enabled and 364 lightweight tests with five ML cases skipped. The independently installed server and worker completed an offline scoring job. With the worker's ML extra, the lightweight server dispatched CPU training and received a checkpoint and private adapter. A browser-submitted Unsloth step on Apple Silicon matched the MCP plan and native checkpoint. Earlier 0.5.0 checks covered 4-bit training, restart, Trans-LoRA and worker-hosted llama.cpp and vLLM trials.
+- The review also verified that a queued campaign cannot start new work after its administrator loses access, an identical retry recovers the original campaign after input changes, and a waiting campaign needs no repeated saves. Both adapter and benchmark listings stayed private during concurrent writes. Partial worker results remained reviewable during a retry. Automatic kit preparation waited for the matching adapter's approval.
+- **Remaining hardware verification** — run the matching packages on separate physical machines, repeat the reviewed member workflow with a CUDA worker and confirm Linux and Windows CI for this revision. Physical multi-host access and Windows accelerator hardware were unavailable here. Previous trainer evidence remains separate.
+
+### Managed inference servers · 0.3.0
+
+The [operator guide](ENGINES.md), [implementation decision](LoRAFactory.md#138-managed-inference-servers--24-december-2026), [command index](CONTRACT.md) and [Mac release evidence](evidence/engines.md) describe the supported scope. The [machine-readable record](evidence/engines.json) contains the tested wheel checksum and release hashes. Verification used Python 3.12.13 on an Apple M1 Max with macOS 27.3.
+
+| Check | Status | Evidence |
+|---|---|---|
+| Select and install exact upstream versions | Passed | Both live GitHub feeds returned 100 releases on the first page. Official llama.cpp b13678, b5046 and vLLM v0.35.0 with the matching Metal plugin installed in separate directories. The older release exercised the explicit local checksum step. |
+| Configure and supervise servers | Passed | Simultaneous loopback servers on 18081 and 18082 completed control and adapted requests through the reviewed templates. Real browser workflows used alternate ports. [Supervisor tests](tests/test_engine_servers.py) cover collisions, leases, stale bindings, identity, process exit and owner shutdown. |
+| Use the profile for a fair comparison | Passed | [Real trials](evidence/engines.json) recorded a successful activation probe, two measured trials and one matched pair for both Metal engines and the llama.cpp CPU target. Base-only llama.cpp trials also passed. The direct harness requires a fresh probe after restart. |
+| Installation and removal safeguards | Passed | [Installer tests](tests/test_engine_installs.py) cover checksum drift, exact build numbers, archive safety and interrupted installation. Removing the CPU installation left the three original test installations verified. |
+| Browser, MCP and packaging | Passed | HTTP and authenticated MCP previews matched. The 0.3.0 wheel passed both live engine browser checks, simulated deployment, packaged assets, offline navigation and stdio transport. Lightweight suite 266 passed, ML-enabled suite 278 passed. |
+| Physical inference on other hosts | Blocked | Requires other hardware. Use the [shared check](evidence/engines.md#reproduce-against-a-real-release) with the host's installation. Linux and Windows inference, Intel Mac, CUDA, Vulkan and vLLM CPU remain unverified. The [CI matrix](.github/workflows/verify.yml) covers portable regressions. |
+
+### Previous release
+
 - LoRAFactory 0.2.1 uses shared runtime recipes in the UI, validation, command-line checks and browser verification. [Agent instructions](TRAINER-CHECK.md) apply to both accelerators. See [§13.7](LoRAFactory.md#137-unsloth-trainer-implementation--23-december-2026) for the decision and rationale.
 - The [application checks](evidence/release.md) passed 127 tests in the lightweight environment and 139 with ML enabled on macOS 27.3 arm64, Apple M1 Max, Python 3.12.13. An isolated wheel passed offline browser and authenticated MCP tests.
 - [Apple Silicon](evidence/unsloth.md) and [Linux NVIDIA](evidence/unsloth-cuda-linux.md) hardware checks passed on the recorded fixtures. Windows CUDA package resolution passed; repeat the [hardware procedure](evidence/unsloth.md#remaining-hardware-verification) on Windows. See [SUPPORT.md](SUPPORT.md) for the limits.
@@ -87,6 +112,27 @@ Use **Pending**, **In progress**, **Passed**, **Failed** or **Blocked**. For eac
 | A18 | A destination changes after publication review — Submission stops for a refreshed comparison. No unreviewed overwrite occurs. | Passed | test_publication_stops_on_changed_head uses a simulated Hub. No publication attempted. |
 | A26 | Inspect or publish a transfer made through MCP — The web UI shows the same target, method and lineage. Publication excludes private transfer inputs by default. | Passed | tests/test_catalog.py authenticates MCP, inspects transfer metadata via web API and verifies private exclusions using simulated Hub. |
 
+## M7 · Distributed execution and review
+
+The statuses below describe the [recorded configuration](evidence/distributed.md). A local test with distinct processes verifies communication on one machine. Physical multi-host and cross-platform coverage are tracked separately.
+
+| Case | Scenario | Status | Evidence |
+|---|---|---|---|
+| A27 | Lightweight centre, worker inventory and device pinning | Passed on one host | tests/test_workers.py, tests/test_hardware.py, tests/test_distributed.py, tests/browser_fleet_check.py, scripts/check_worker_engine.py |
+| A28 | Code approval, credential separation, denial, expiry and revocation | Passed | tests/test_users_devices.py, tests/check_worker_enrollment.py, tests/browser_users_check.py |
+| A29 | Stable user profiles and deduplicated counts | Passed | tests/test_users_devices.py and tests/test_distributed_ml.py record one training contribution and two measured trials. tests/test_distributed_transfer.py covers projection and target training. |
+| A30 | Manifest review, resumable files and lease boundaries | Passed | tests/test_worker_files.py, tests/test_worker_operations.py, tests/test_distributed.py |
+| A31 | Production methods, checkpoints, inference and paired trials | Passed on one host | tests/test_distributed_ml.py, tests/test_distributed_transfer.py, scripts/check_worker_engine.py, tests/browser_execution_check.py |
+| A32 | Benchmark workload curation, immutable versions and frozen history | Passed | tests/test_workloads.py, tests/browser_workloads_check.py |
+| A33 | Separate server and worker artifacts | Passed on macOS | tests/test_releases.py, scripts/build_releases.py, scripts/check_releases.py and dist/releases/SHA256SUMS. Linux and Windows checks configured in CI. |
+| A34 | Own-worker assignment and administrator-only local execution | Passed | tests/test_authorization.py, tests/test_accounts.py, tests/test_account_transport.py, tests/test_distributed_ml.py, tests/browser_member_check.py |
+| A35 | Private evidence, release filtering, rejection and concurrent decisions | Passed | tests/test_approvals.py, tests/browser_approvals_check.py, tests/test_authorization.py, scripts/_fixture_approvals.py |
+| A36 | Bulk entry, budget, immutable review, progress and cancellation | Passed | tests/test_campaigns.py, tests/browser_campaigns_check.py, tests/test_campaign_ml.py |
+| A37 | One base with multiple specialists and independent review gates | Passed | tests/test_campaign_ml.py runs actual CPU training for two specialists. tests/test_campaigns.py simulates interruption between enqueue and state update. |
+| A38 | Role changes, retry of submitted reviews and idle campaign writes | Passed | tests/test_campaigns.py covers permission loss before dispatch and after enqueue, identical retries after input changes and unchanged waiting branches. |
+| A39 | Concurrent reads and approval of successful children during a retry | Passed | tests/test_approvals.py uses separate SQLite connections and the original attempt history. |
+| A40 | Approval before automatic kit preparation and restricted holdout transfer | Passed on one host | tests/test_validation.py, tests/test_distributed.py, tests/test_approvals.py and tests/test_distributed_ml.py cover local and worker preparation, rejection and real discriminator fitting. |
+
 ## Release review
 
 - [x] The packaged application launches in a clean environment using the documented command.
@@ -95,4 +141,4 @@ Use **Pending**, **In progress**, **Passed**, **Failed** or **Blocked**. For eac
 - [x] The support matrix identifies tested and unverified hardware, model pairs, connectors, isolation levels and external services.
 - [x] The handover includes setup, operation, recovery, remaining gaps and reproducible verification commands.
 
-The eleven screens and §10.2 capability groups are mapped in [CONTRACT.md](CONTRACT.md). Full behavioral coverage remains open. See [support limits](SUPPORT.md) and [current verification](evidence/unsloth.md).
+Screen and §10.2 capability groups are mapped in [CONTRACT.md](CONTRACT.md). Full behavioral coverage remains open. See [support limits](SUPPORT.md) and [current verification](evidence/distributed.md).

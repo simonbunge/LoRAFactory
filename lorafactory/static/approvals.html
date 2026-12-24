@@ -1,0 +1,90 @@
+      <section v-else-if="page === 'Approvals'" class="approvals-page">
+        <div class="page-heading approvals-heading">
+          <div>
+            <p class="eyebrow">REVIEW</p>
+            <h1>Approvals</h1>
+            <p class="subtitle">{{ isAdmin ? 'Review adapters and benchmark trials before they are released.' : 'Track your submitted adapters and benchmark trials.' }}</p>
+          </div>
+          <button class="secondary" :disabled="approvalLoading" @click="refreshApprovals">↻ &nbsp; Refresh</button>
+        </div>
+
+        <div class="approval-status-tabs" role="tablist" aria-label="Approval status">
+          <button v-for="state in ['pending', 'approved', 'rejected', 'all']" :key="state" role="tab" :aria-selected="approvalStatus === state" :class="{selected: approvalStatus === state}" @click="approvalSetStatus(state)">
+            {{ state === 'all' ? 'All' : state.charAt(0).toUpperCase() + state.slice(1) }}
+            <span v-if="approvalCounts[state] != null">{{ approvalCounts[state] }}</span>
+          </button>
+        </div>
+
+        <div class="approvals-layout">
+          <div class="approvals-main">
+            <div class="card approval-toolbar">
+              <div><h2>{{ isAdmin ? 'Submissions' : 'My submissions' }} <span class="count">{{ approvalTotal }}</span></h2><p>Results remain private until they are approved.</p></div>
+              <div class="approval-filters">
+                <label><span class="approval-hidden">Filter current page</span><input v-model="approvalSearch" type="search" placeholder="Filter this page" aria-label="Filter current page"></label>
+                <label><span class="approval-hidden">Output type</span><select v-model="approvalKind" aria-label="Output type" @change="approvalApplyKind"><option value="">All types</option><option value="adapter">Adapters</option><option value="benchmark">Benchmark trials</option></select></label>
+              </div>
+            </div>
+
+            <div v-if="isAdmin && approvalVisiblePending.length" class="approval-bulk">
+              <label class="approval-select-all"><input type="checkbox" :checked="approvalAllVisibleSelected" @change="approvalSelectVisible($event.target.checked)"> Select visible pending</label>
+              <span>{{ approvalSelected.length }} selected</span>
+              <button class="secondary" :disabled="busy || !approvalSelected.length" @click="approvalBeginSelected('approved')">Approve selected</button>
+              <button class="secondary" :disabled="busy || !approvalSelected.length" @click="approvalBeginSelected('rejected')">Reject selected</button>
+            </div>
+
+            <div v-if="approvalLoading" class="card approval-empty"><p>Loading submissions…</p></div>
+            <div v-else-if="!approvalFilteredItems.length" class="card approval-empty">
+              <strong>{{ approvalItems.length ? 'No matches on this page' : 'No ' + (approvalStatus === 'all' ? '' : approvalStatus + ' ') + 'submissions' }}</strong>
+              <p>{{ approvalItems.length ? 'Try another filter.' : 'New submissions will appear here.' }}</p>
+            </div>
+            <article v-for="item in approvalFilteredItems" :key="approvalKey(item)" class="card approval-item" :aria-label="approvalKindName(item.kind) + ' ' + item.output_id">
+              <div class="approval-item-top">
+                <label v-if="isAdmin && item.status === 'pending'" class="approval-checkbox"><input type="checkbox" :checked="approvalIsSelected(item)" :aria-label="'Select ' + approvalKindName(item.kind) + ' ' + item.output_id" @change="approvalToggle(item, $event.target.checked)"></label>
+                <div class="approval-item-main"><div class="approval-item-title"><strong>{{ approvalKindName(item.kind) }}</strong><span class="badge" :class="item.status === 'approved' ? 'good' : item.status === 'rejected' ? 'bad' : 'neutral'">{{ item.status }}</span></div><span class="approval-id" :title="item.output_id">{{ item.output_id }}</span></div>
+                <button class="secondary approval-inspect" :disabled="approvalDetailLoading" @click="approvalOpen(item)">Inspect</button>
+              </div>
+              <dl class="approval-summary">
+                <div><dt>Submitter</dt><dd>{{ approvalPerson(item.submitter, item.submitter_name) }}</dd></div>
+                <div><dt>Worker</dt><dd>{{ item.worker || 'Not recorded' }}</dd></div>
+                <div><dt>Contributor</dt><dd>{{ approvalPerson(item.contributor, item.contributor_name) }}</dd></div>
+                <div><dt>Submitted</dt><dd>{{ date(item.created) }}</dd></div>
+              </dl>
+              <p v-if="item.status === 'rejected' && item.reason" class="approval-reason"><strong>Reason</strong> {{ item.reason }}</p>
+            </article>
+            <div class="approval-pagination">
+              <span>{{ approvalTotal ? approvalOffset + 1 : 0 }}–{{ Math.min(approvalOffset + approvalItems.length, approvalTotal) }} of {{ approvalTotal }}</span>
+              <div><button class="secondary" :disabled="approvalLoading || !approvalOffset" @click="approvalPage(-1)">Previous</button><button class="secondary" :disabled="approvalLoading || approvalOffset + approvalItems.length >= approvalTotal" @click="approvalPage(1)">Next</button></div>
+            </div>
+          </div>
+
+          <aside class="approvals-side">
+            <article v-if="approvalDecision" id="approval-confirm" class="card approval-confirm">
+              <p class="eyebrow">CONFIRM DECISION</p>
+              <h2>{{ approvalDecision === 'approved' ? 'Approve' : 'Reject' }} {{ approvalDecisionItems.length }} {{ approvalDecisionItems.length === 1 ? 'submission' : 'submissions' }}</h2>
+              <p>{{ approvalDecision === 'approved' ? 'These exact outputs will become available for downstream work.' : 'These outputs will remain private and cannot be used downstream.' }}</p>
+              <ul><li v-for="item in approvalDecisionItems" :key="approvalKey(item)"><strong>{{ approvalKindName(item.kind) }}</strong><code>{{ item.output_id }}</code></li></ul>
+              <label class="approval-reason-field">Reason <span v-if="approvalDecision === 'rejected'">(required)</span><span v-else>(optional)</span><textarea v-model="approvalReason" rows="3" maxlength="2000" :required="approvalDecision === 'rejected'"></textarea></label>
+              <div class="approval-confirm-actions"><button :class="approvalDecision === 'rejected' ? 'danger' : 'primary'" :disabled="busy || (approvalDecision === 'rejected' && !approvalReason.trim())" @click="approvalSubmit">Confirm {{ approvalDecision === 'approved' ? 'approval' : 'rejection' }}</button><button class="text-button" :disabled="busy" @click="approvalCancelDecision">Cancel</button></div>
+            </article>
+            <article v-if="approvalDetail?.candidate" id="approval-detail" class="card approval-detail">
+              <div class="approval-detail-heading"><div><p class="eyebrow">SUBMISSION</p><h2>{{ approvalKindName(approvalDetail.candidate.kind) }}</h2></div><button class="icon-button" aria-label="Close submission details" @click="approvalClose">×</button></div>
+              <span class="badge" :class="approvalDetail.candidate.status === 'approved' ? 'good' : approvalDetail.candidate.status === 'rejected' ? 'bad' : 'neutral'">{{ approvalDetail.candidate.status }}</span>
+              <dl class="approval-detail-list">
+                <dt>Output ID</dt><dd><code>{{ approvalDetail.candidate.output_id }}</code></dd>
+                <dt>Job ID</dt><dd><code>{{ approvalDetail.candidate.job_id || 'Not recorded' }}</code></dd>
+                <dt>Attempt</dt><dd>{{ approvalDetail.candidate.attempt ?? 'Not recorded' }}</dd>
+                <dt>Submitter</dt><dd>{{ approvalPerson(approvalDetail.candidate.submitter, approvalDetail.candidate.submitter_name) }} <code v-if="approvalDetail.candidate.submitter && approvalPerson(approvalDetail.candidate.submitter, approvalDetail.candidate.submitter_name) !== approvalDetail.candidate.submitter">{{ approvalDetail.candidate.submitter }}</code></dd>
+                <dt>Worker</dt><dd>{{ approvalDetail.candidate.worker || 'Not recorded' }}</dd>
+                <dt>Contributor</dt><dd>{{ approvalPerson(approvalDetail.candidate.contributor, approvalDetail.candidate.contributor_name) }} <code v-if="approvalDetail.candidate.contributor && approvalPerson(approvalDetail.candidate.contributor, approvalDetail.candidate.contributor_name) !== approvalDetail.candidate.contributor">{{ approvalDetail.candidate.contributor }}</code></dd>
+                <dt>Created</dt><dd>{{ date(approvalDetail.candidate.created) }}</dd>
+                <template v-if="approvalDetail.candidate.status !== 'pending'"><dt>Reviewer</dt><dd>{{ approvalDetail.candidate.reviewer || 'Not recorded' }}</dd><dt>Decided</dt><dd>{{ date(approvalDetail.candidate.decided_at) }}</dd><dt>Reason</dt><dd>{{ approvalDetail.candidate.reason || 'None recorded' }}</dd></template>
+              </dl>
+              <details><summary>Input lineage</summary><pre>{{ JSON.stringify(approvalDetail.candidate.lineage || {}, null, 2) }}</pre></details>
+              <details><summary>Evidence</summary><pre>{{ JSON.stringify(approvalDetail.evidence || {}, null, 2) }}</pre></details>
+              <details v-if="approvalDetail.candidate.history?.length"><summary>Decision history</summary><pre>{{ JSON.stringify(approvalDetail.candidate.history, null, 2) }}</pre></details>
+              <div v-if="isAdmin && approvalDetail.candidate.status === 'pending'" class="approval-detail-actions"><button class="primary" :disabled="busy" @click="approvalBegin('approved', [approvalDetail.candidate])">Approve</button><button class="secondary" :disabled="busy" @click="approvalBegin('rejected', [approvalDetail.candidate])">Reject</button></div>
+            </article>
+            <article v-else class="card approval-help"><h2>Inspect a submission</h2><p>Select an output to see its job, contributor, input lineage and retained evidence.</p><p v-if="isAdmin">You can review pending submissions individually or select several on this page.</p><p v-else>Only your own submissions appear here. An administrator makes release decisions.</p></article>
+          </aside>
+        </div>
+      </section>

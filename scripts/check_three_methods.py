@@ -16,6 +16,11 @@ os.environ.update(
     OPENBLAS_NUM_THREADS="1",
     TOKENIZERS_PARALLELISM="false",
 )
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.ml_cli import fixture
 from lorafactory.runner import run_once
@@ -26,6 +31,8 @@ def run_job(store):
     job = run_once(store)
     if not job or job["status"] != "succeeded":
         raise RuntimeError(f"Job failed: {job}")
+    if job["action"] in ("factory_train", "trans_run"):
+        review_store_outputs(store, [job["id"]], "adapter", 1)
     return job["result"]
 
 
@@ -163,6 +170,7 @@ def main(root):
     submitted = store.call("benchmark_launch", {"id": experiment["id"]})
     for _ in submitted["jobs"]:
         run_job(store)
+    review_store_outputs(store, submitted["jobs"], "benchmark", 12)
     report = store.call("benchmark_comparison", {"id": experiment["id"]})
     assert len(report["facts"]) == 12 and report["comparison"]["count"] == 9, report
     pairs = report["comparison"]["pairs"]

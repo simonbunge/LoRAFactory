@@ -7,6 +7,8 @@
 
 Sections 1–12 define product behaviour, logical metadata and acceptance criteria. Section 13 records the agreed implementation for the first release. The dated trainer amendment in §13.7 records the Unsloth decision for LoRAFactory 0.2.1. The metadata dictionary remains independent of the physical storage layout.
 
+**24 December 2026 amendment.** The [managed engine contract](#138-managed-inference-servers--24-december-2026) and [distributed execution contract](#139-distributed-execution-and-contributors--24-december-2026) extend the v1.2 baseline. The latter specifies the server and worker roles, contributor identity, device authorisation, separate releases and workload curation. The corresponding acceptance cases are A27–A33. [User access, release review and bulk jobs](#1310-user-access-review-and-bulk-execution--24-december-2026) add A34–A37.
+
 ### Contents
 
 1. [Product and navigation](#1-product-and-navigation)
@@ -55,6 +57,11 @@ The catalogue identifies content separately from its location. Model weights, pr
 | Overview | Active jobs, unavailable workers, free storage, new findings, recent experiments | Resume interrupted work, open failed step, inspect pending decisions |
 | Discover | Watches and a deduplicated inbox | Schedule, run now, pause, inspect evidence, shortlist, dismiss, acquire |
 | Library | Models, adapters and datasets with version and variant selectors | Import, download, verify, locate copies, inspect lineage, evict copy |
+| Workers | Connected and offline machines, contributors, hardware, software, capacity, reservations and jobs | Inspect snapshots, probe and choose an execution host |
+| Approvals | Pending, approved and rejected adapter and benchmark candidates | Inspect evidence, approve or reject a selection, review decision history |
+| Bulk jobs | Administrator queue for server-side training and benchmarking | Enter multiple jobs, review dependencies, submit and monitor a campaign |
+| Users | Contributor ID, name, profile picture, role, access status, training and benchmarking totals and linked workers | Create, edit, disable or restore a contributor, manage roles and credentials, assign local credit and approve, deny or revoke a device |
+| Engines | Installed llama.cpp and vLLM releases and server profiles on the selected worker | Choose version and target, install, review launch command, configure port, start, inspect logs, stop and remove |
 | Runtimes | Workers, component releases, recipes and installations | Detect, review, build, probe, compare, retire |
 | Factory | Specialists, training mixes, source adapters, transfer kits and batches | Select SFT, Cross-LoRA or Trans-LoRA, preview, run, recover and compare outputs |
 | Workloads | Standard and custom workload versions, cases and scoring rules | Import, author, validate, dry-run, version |
@@ -100,6 +107,8 @@ A discovered source can exist without downloaded bytes. A model version may have
 ## 3. Workers, cleanrooms and software
 
 ### 3.1 Worker inventory
+
+The central server owns all configuration, policy and accumulated evidence. One or many independent clients check in as described in §13.9. They pull work from the centre, which remains usable without any locally installed ML runtime. Choosing an executor applies to execution screens. It never changes the catalogue, user registry or experiment history being viewed.
 
 A worker reports identity, heartbeat, platform, OS build, CPU, unified or system RAM, accelerator identities and memory, drivers, runtime versions, available disk, supported isolation methods and current reservations. Store an immutable machine snapshot for each change affecting reproducibility. Keep live telemetry separate. Show offline workers and the last observation time. Reserve unified memory once on shared-memory machines.
 
@@ -221,6 +230,8 @@ Recover from the last verified stage when its inputs and settings still match. C
 ## 5. Workloads and scoring
 
 ### 5.1 Workload editor
+
+Workloads has a dedicated curation screen. Keep editable drafts, immutable versions and the active version of each series distinct. Operators can search, tag, reorder cases, inspect changes, duplicate, archive, restore and exchange versioned workloads as JSON. Resolve new selections to active versions and preserve the previous versions for frozen experiments. See §13.9.5.
 
 A workload version freezes case inventory, fixtures, input contract, expected results or tests, metadata, allowed tools and case limits. A runner executes it, a scoring rule evaluates it and a protocol controls measurement. These are separate selections. The same code repair cases can be scored for correctness and latency without changing the inputs.
 
@@ -384,6 +395,9 @@ Each operation has typed inputs, structured results, required permissions and ex
 | Browse catalogue and lineage | Kind, filters, version or asset reference | Matches, source revisions, available builds, copies and dependent uses |
 | Manage discovery | Watch definition, run request or finding decision | Schedule, scan status, evidence and review outcome |
 | Acquire assets | Repository or registered local input, revision, file selection, worker, transfer options | Resolved contents, resource preview, job and verified assets |
+| Manage contributors | ID, display name, image, enabled state, local assignment | Profile, linked machines and separate training and benchmarking totals |
+| Enrol a device | Worker identity and name, operator review code and contributor decision | Short-lived pending request, then a revocable credential on the approved worker |
+| Dispatch remotely | Operation, parameters, worker choice, resource requirements, transfer review digest | Resolved machine, input inventory, reasons for rejection, attempt, progress, verified returned artifacts and trial data |
 | Inspect workers and components | Worker, role and release selections | Hardware snapshots, installations, verification evidence and constraints |
 | Plan and install | Component release, platform, recipe and explicit execution choice | Proposed steps, review status, build job, installation and probes |
 | Prepare data | Dataset version, mappings, transforms, split and sampling policy | Preview, diagnostics, prepared slices and mixture |
@@ -480,6 +494,13 @@ Keep source training data, discriminator preparation data, seed demonstrations, 
 
 | Entity | Distinct metadata | Relationships |
 |---|---|---|
+| Release candidate | Output kind, immutable identity, submitter, contributor, worker, attempt, status and review evidence | Approval makes an adapter or benchmark trial available for ordinary use |
+| Campaign | Owner, revision, input selections, budget, branches, dependencies, submission digest and state | Groups multiple local training or benchmark jobs and their approval dependencies |
+| User | Stable ID, role, display name, optional profile image and enabled state | Owns any number of approved workers and can receive local credit |
+| Device grant | Worker identity, machine name, code verifiers, request, expiry, polling state and approval decision | The owner approves one contributor for one enrolment |
+| Worker credential | Identity, credential verifier, contributor, issue and revocation times | Grants worker operations only. Re-enrolment creates a new binding |
+| Contribution | Immutable contributor, worker, completion identity, training or benchmarking category and time | The sum of distinct accepted completions gives the two profile totals |
+| Remote assignment | Named worker, machine snapshot, operation, parameters, resource constraints, input manifests, contributor and lease | Has one reviewed payload and one or more numbered attempts |
 | Worker | Machine name, reachability, supported isolation, live capacity and heartbeat | Hosts installations, copies and attempts |
 | Machine snapshot | OS, architecture, processors, accelerator identities, memory topology, drivers and runtime | Many attempts can share the same snapshot |
 | Software component | Name, project, role and supported interfaces | Roles include trainer, engine, harness, runner, scorer, converter and transfer projector |
@@ -560,6 +581,17 @@ These are requirements for the future application. They describe observable outc
 | A24 | Synthetic generation reaches its budget early | The job reports the shortfall. A retry with the same inputs can reuse verified outputs. |
 | A25 | Compare all three candidates on one target | Each candidate uses the same target control per repetition. The separate source reference cannot act as that control. |
 | A26 | Inspect or publish a transfer made through MCP | The web UI shows the same target, method and lineage. Publication excludes private transfer inputs by default. |
+| A27 | An operator runs a lightweight centre with two workers | Both report hardware, software and available resources independently. A requested accelerator remains pinned or produces an explicit rejection. |
+| A28 | A headless worker checks in | The operator approves its single-use code for an enabled user. Expiry, denial, replay and revocation prevent access. Worker credentials cannot open owner or MCP routes on the worker listener. |
+| A29 | A contributor supplies a training run, a projection and one matched benchmark pair | The profile shows one training contribution and two benchmarking contributions. Retries, duplicate deliveries, warm-ups and the projection add no extra credit. |
+| A30 | A remote execution needs private inputs | The centre previews all material and the chosen worker. Only approval permits staging. Changed content, expired leases, cancellation and cross-worker results cannot commit. |
+| A31 | Remote machines train and serve adapters | The centre receives verified outputs from all three production methods, supported recovery material, progress and measured trials. Both managed engines can run beside their input replicas without exposing an inference port externally. |
+| A32 | An operator edits, exports and archives a benchmark workload | A new experiment offers current active versions. A frozen experiment retains its prior case set, order, scoring inputs and provenance. |
+| A33 | An operator downloads a release | Independently installable server and worker packages have matching versions and checksums. A headless client can check in and perform work without installing the browser stack. |
+| A34 | Two users own different workers | Each can assign training and benchmarking only to their own active workers. Direct or indirect use of the main node by a regular user is denied. |
+| A35 | A new adapter and measured trials finish | Only their submitter and administrators can inspect the candidates. Shared discovery, direct lookup, comparisons and export respect approval. Rejections retain evidence. |
+| A36 | An administrator bulk-enters jobs | Both independent training and benchmark submissions have a side-effect-free, budgeted review and durable, idempotent progress. |
+| A37 | One base receives several specialists | Each approved adapter unlocks its own matched benchmark. A rejected sibling remains blocked. Trials require independent approval. Restart does not duplicate jobs. |
 
 ### 12.2 Proposed delivery sequence
 
@@ -571,7 +603,7 @@ These are requirements for the future application. They describe observable outc
 
 ### 12.3 Choices left open
 
-The first trainer decision is recorded in §13.7. Additional trainers, engines, harnesses, benchmark packages, transfer implementations, verified source–target pairs and subscription connectors remain open. The supported OS versions, isolation mechanisms and packaging for remote workers also remain open. Section 13 defines the application stack and local deployment.
+The first trainer decision is recorded in §13.7. Additional trainers, engines, harnesses, benchmark packages, transfer implementations, verified source–target pairs and subscription connectors remain open. The supported OS versions and additional isolation mechanisms for remote workers remain open. Section 13.9.6 resolves packaging for the server and headless client. Section 13 defines the application stack and local deployment.
 
 ## 13. Implementation architecture
 
@@ -707,6 +739,125 @@ A restart begins from the pinned base. Refuse unsupported modes and incomplete, 
 - [Supervisor](lorafactory/unsloth_jobs.py), [worker entry point](lorafactory/unsloth_runner.py), [MLX](lorafactory/unsloth_mlx.py), [CUDA](lorafactory/unsloth_cuda.py) and [independent verification](lorafactory/verify_peft.py) define the process and artifact contracts.
 - [Agent instructions](TRAINER-CHECK.md) use [one hardware test](scripts/check_unsloth.py) for auto and explicit device selection. It validates the selected backend, checkpoints and independent reloads for both unquantised and 4-bit training. The [browser check](tests/browser_unsloth_check.py) reuses the successful job’s device and installation. [Continuous integration](.github/workflows/verify.yml) separately covers the application, CPU model tests and packaging on all three host systems.
 - [Reproduction and measurements](evidence/unsloth.md) cover the isolated installation, real Mac training, checkpoint handling, adapter conversion, web submission and MCP parity. [Support matrix](SUPPORT.md) distinguishes physical tests from package resolution and test doubles.
+
+### 13.8 Managed inference servers · 24 December 2026
+
+**Scope.** In 0.3.0 the Engines screen and MCP expose the same native installation and server services. The training selections in §13.7 remain independent. The workspace owner supervises local servers across browser and MCP disconnects. Closing the owner stops its children while retaining the profiles. A restart requires an explicit start to avoid silently allocating the operator's accelerator memory.
+
+**Release selection.** [Release discovery and installation](lorafactory/engine_installs.py) page through the official [llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases) and [vLLM releases](https://github.com/vllm-project/vllm/releases) and accept exact tags. A reviewed plan binds the tag, architecture, target, absolute destination, release URLs, file sizes and checksums. For older files without published digests a separate download calculates SHA-256 for another review. The queued install resolves the selection again and checks each file before extraction or installation. Unavailable targets and changed inputs block execution.
+
+**Isolation.** Per-tag, per-target directories under `<data-dir>/engines/` keep native libraries and each vLLM uv environment independent of trainers, other versions and the application. The [Metal resolver](lorafactory/engine_metal.py) checks the [official plugin](https://github.com/vllm-project/vllm-metal) against its declared core release and reads pinned PyTorch requirements from the verified wheel. A fingerprint records the deployed build. Native programs have host privileges. Use trusted software and model files.
+
+**Launch.** [Template validation](lorafactory/engine_commands.py) parses arguments before substituting the installed executable, exact model and optional adapter paths, host and port. The same vector is reviewed, saved and checked before launch. Supported tuning flags are editable. CPU and accelerator selections are validated. The defaults bind only to `127.0.0.1` on configurable ports `18081` and `18082`. [The owner](lorafactory/engines.py) leases the input replicas, starts a process group or Windows process tree and checks listener ownership, health and served identity. Instance-specific logs and caches stay in the engines directory.
+
+**Evaluation.** [The direct connector](lorafactory/engine_protocol.py) uses [llama.cpp per-request LoRA selection](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) or the [vLLM base and LoRA aliases](https://docs.vllm.ai/en/stable/features/lora/). This avoids switching shared adapter state between control and adapted requests. [Benchmark plans](lorafactory/benchmark.py) record the running instance, installation fingerprint, command, device, asset digests and endpoint. A restart invalidates the previous activation probe and plan. Unconfirmed controls and incorrect adapter acknowledgements are rejected.
+
+See the [operator guide](ENGINES.md), [service contracts](CONTRACT.md) and [verification evidence](evidence/engines.md).
+
+### 13.9 Distributed execution and contributors · 24 December 2026
+
+This section defines the distributed execution milestone for 0.4.0, delivered together with §13.10 in the 0.5.0 packages. It resolves the remote packaging choice in §12.3 and extends §§3, 6, 7, 9–11 and 13.4–13.8. The [acceptance checklist](ACCEPTANCE.md) records what has been demonstrated.
+
+#### 13.9.1 One centre, many executors
+
+Run one authoritative LoRAFactory server with the UI, MCP, catalogue, configurations, specialists, presets, workload history, scheduling policy, user registry, approvals, frozen plans, job and attempt history, logs, results and contribution ledger. A server without an accelerator or ML libraries must be able to drive the entire remote workflow. Local execution is an explicit option. Adding workers must never require sharing SQLite over a network, mirroring the entire catalogue or running a second scheduler.
+
+A worker is a separately installed, outbound-polling client in its own persistent data directory. Its bounded responsibilities are hardware discovery, verified input staging, maintaining the exact requested runtimes and engine processes, executing typed operations and returning evidence. It may persist replicas, installation details, process state, run journals and recovery material. Only the centre decides what work is authorised, which configuration is current and which results count. No worker receives owner browser sessions, MCP credentials, provider credentials or another worker's assignments. Enrol only trusted hosts. A worker can read its assigned material and report measurements, and the centre cannot attest to its honesty.
+
+The owner UI and its scoped MCP endpoint stay on loopback. A separate authenticated portal serves account users and their MCP clients under §13.10. Remote deployment uses a separate worker-only listener over TLS or a protected tunnel to loopback. One owner process holds the scheduler lock. Workers need no incoming ports. Model serving stays on the selected worker's loopback interface with the configurable ports, exact upstream version, isolated installations and command variables in §13.8. This lets the benchmark run next to the model without publishing inference endpoints.
+
+#### 13.9.2 Users, device sign-in and attribution
+
+Provide a **Users** screen and equivalent service commands. A contributor has a stable ID, editable display name, optional locally stored profile picture, enabled status, linked workers and separate training and benchmarking totals. Validate file format and size. Renaming, replacing a picture, disabling a user or revoking a worker must preserve historical contributions. The owner may explicitly assign a local contributor. A profile alone grants no access. See §13.10 for account credentials and roles.
+
+A headless worker asks for a short-lived device grant. It displays the address of the approval screen and a short human-readable code, keeps the high-entropy device code private and polls at the instructed interval. In Users the operator enters the code, reviews the requested identity and machine name, selects an enabled contributor and approves or denies the request. Expiration, denial, excessive polling, reused codes and identity conflicts must produce clear responses. Exchange a grant once for a worker-specific bearer credential. Bind the local credential to the server and identity, store a verifier centrally, and support immediate revocation and subsequent explicit re-enrolment. Pre-provisioned tokens remain available for managed installations and cannot override a device-managed identity. This is a LoRAFactory grant inspired by [Codex device sign-in](https://developers.openai.com/codex/auth/) and [RFC 8628](https://www.rfc-editor.org/rfc/rfc8628.html). It requires no external OpenAI account.
+
+Pin the contributor when the centre queues work. Count one successful trained adapter per Direct SFT or Trans-LoRA training job and one completed measured trial per benchmark cell and repetition, including controls. Count a successful recovery once. Exclude previews, projections, preparation, installations, probes, warm-ups, scoring passes, failed or cancelled units and duplicate deliveries. Deduplicate using durable job or worker/trial identities in the same transaction that accepts completion. Leave unassigned work unattributed. This measures work supplied by a contributor's machines independently of who submitted it.
+
+#### 13.9.3 Inventory, dispatch and transfer
+
+The **Workers** screen shows identity, contributor, last check-in, online status, active work, OS and architecture, CPU model and cores, physical and available memory, available storage, accelerator backend, device identifiers and memory, driver and software versions, installed runtimes and reservations. Report unknown values explicitly. Apple Silicon unified memory is one budget. Record stable machine and software facts by snapshot ID. Keep fluctuating availability, reservations and heartbeat times separate so a change in free RAM does not invalidate every plan.
+
+Support explicit selection and resource-based matching. Check heartbeat freshness, platform, CPU, RAM, disk, GPU count, requested device type, device IDs, memory and reservations. Provide reasons for rejection. Resolve matching to a named worker before review and bind the reviewed snapshot. Recheck on claim. Never substitute a worker, device, runtime, engine version, model or adapter. A detected accelerator still needs the actual runtime and workload probes.
+
+Expose the same operations through the web application and MCP. A central transfer preview lists the exact operation, parameters, target worker, requirements, immutable asset manifests, versioned input record identities and digests. Reviewing it sends no bytes to a worker. Explicit execution must match that review. A remote planning operation can then stage the reviewed data and calculate a worker-specific preview. Launch requires the normal second confirmation of the actual plan or installation digest. Revalidate hashes, immutable inputs and snapshot before execution. Transfer only the required models, adapters, datasets, prepared splits, mixes, transfer kits and benchmark cases. Never interpret a server-local path as a worker path.
+
+Bind each download, upload, renewal and completion to the authenticated worker, assigned job, attempt and unexpired lease. Stream content, resume interrupted transfers where possible and check lengths, file lists and SHA-256 before registration. Preserve catalogue IDs and lineage. Accept only managed relative paths, reject traversal and links, and store returned content under server-controlled paths. The centre receives verified adapters, conversion outputs, checkpoints, transfer evidence, benchmark trials and scoring records. A worker's local cache is expendable for completed results. A live engine, a pending frozen plan or recovery that requires a particular runtime stays pinned to that worker.
+
+#### 13.9.4 Operations and failure handling
+
+Workers must support installing, probing and retiring trainer environments, all three adapter production methods, transfer-kit preparation, conversion, managed llama.cpp and vLLM deployment and supervision, benchmark probes, planning, freezing, trials and re-scoring. Keep the same validation, subprocess isolation, contamination checks, checkpoint rules and immutable experiment conditions as local work. Use an explicit operation allowlist. The protocol offers no general shell. Engine release and install choices reflect the worker's OS and architecture. The centre retains the selected configuration, returned profiles, logs, results, comparison views and trial provenance.
+
+A worker pulls one assignment at a time, renews the lease throughout staging, computation and upload, and sends progress and redacted logs. Different workers may run concurrently. A cancelled, expired, revoked or superseded attempt cannot commit. Stop supervised work on lost authority. Preserve attempt history, reconcile after interruption and require explicit recovery or retry where resuming would change execution. A worker outage must never trigger silent local execution. The owner must be able to inspect the job, assigned worker, input review, failure, outputs and available recovery modes centrally.
+
+#### 13.9.5 Benchmark workload curation
+
+Provide a dedicated **Workloads** screen independent of experiment scheduling and result analysis. Create, inspect, search, tag, duplicate, edit, order, import and export case collections. Support warm-up cases, measured cases, expected outputs, per-case limits and multiple-choice imports with provenance. Validate and review a draft before committing. Saving an edit produces a new immutable revision with a stable family identity and history. Archive or restore a family without changing any existing experiment. New experiment selectors offer the active current revisions. Frozen plans, historical comparisons, contamination checks and remote transfers retain the exact selected version and case order. See the [curation guide](WORKLOADS.md).
+
+#### 13.9.6 Deliverables and acceptance
+
+Ship two independently installable, versioned release artifacts from the same source revision. The server distribution adds the browser UI, scheduler and MCP. The worker distribution supplies a headless CLI and the execution code, with optional ML dependencies chosen for its host. Publish separate checksums and installation instructions. Test each in its own clean environment on Linux, macOS and Windows. Shared source keeps the operation and evidence formats consistent without requiring the browser stack on compute hosts. See [release packaging](RELEASES.md).
+
+Acceptance requires a server with no ML dependencies and separate workers, approval and revocation, live hardware and resource checks, reviewed input transfer, successful remote training and a matched benchmark, central evidence and contributor totals, lease loss and stale-result rejection, restart behaviour, both release installations and browser verification of all three new screens. Record host, fixture, runtime and limitations. Treat loopback process tests, simulations, different physical machines and accelerator-specific execution as distinct evidence.
+
+#### 13.9.7 Implementation choices and rationale
+
+| Decision | Reason and behaviour |
+|---|---|
+| One FastAPI owner with an optional second listener | The owner binds to loopback on 8790 by default. A dedicated worker listener exposes only grant, polling and file routes, using the same SQLite database and scheduler. A non-loopback bind requires a certificate and key. This keeps the owner cookie and MCP endpoint off the compute network. |
+| Outbound requests and renewable leases | The client polls while idle, normally every three seconds. Heartbeats renew an active 60-second lease about every two seconds. The worker stops supervised work on rejected renewal or prolonged disconnection. Idle telemetry older than 60 seconds is offline. No external broker or inbound worker port is needed. |
+| Separate device and user codes | An eight-character operator code expires after ten minutes. Five-second initial polling, a slow-down response, per-origin request limits and a one-use exchange bound to the approved user let an operator provision a machine without a browser on it. A private local credential file supports unattended restarts. |
+| Enrolment address | With a TLS account portal and an explicit DNS name, the worker displays the authenticated portal's `/#users` link. A configured `--verification-origin` takes precedence, for example when the public port differs from the listener. The default loopback link is for an administrator on the centre. This lets a remote operator approve the displayed code without exposing the owner console. |
+| Hardware and data pinning | A stable machine hash excludes fluctuating capacity. The server compares the worker, enrolment, operation, requirements, catalogue and record digests on submission and claim. The worker validates the runtime-specific preview again at launch. Automatic selection resolves to one eligible machine before approval. |
+| Attempt-scoped delivery | Range requests and resumable one-MiB upload chunks keep retries bounded. Each file and the canonical manifest carry SHA-256 digests. The centre chooses final paths and commits catalogue registrations, stage records, trials and contribution entries with job completion in a single SQLite transaction. |
+| Durable identity and private pictures | Use a stable generated user ID and an optional embedded PNG, JPEG or WebP up to 256 KiB. This avoids third-party avatar requests. A job records the contributor before execution, and successful children within a mixed outcome are counted individually. |
+| Versioned curation | The editor saves a new workload record after digest review. Archive state belongs to the series. Referencing immutable version IDs keeps comparisons reproducible across edits and different workers. |
+| Two wheels from one source | The server exposes `lorafactory` and `lorafactory-mcp`. The client exposes `lorafactory-worker`. Keep the shared Python package in separate environments and install optional ML dependencies only where needed. |
+
+The [operation reference](CONTRACT.md), [deployment guide](DISTRIBUTED.md), [workload guide](WORKLOADS.md), [packaging instructions](RELEASES.md) and [execution evidence](evidence/distributed.md) accompany this contract.
+
+### 13.10 User access, review and bulk execution · 24 December 2026
+
+This amendment extends §13.9. The contribution ledger measures completed work independently of release approval. These rules apply equally to browser, HTTP and MCP clients.
+
+#### 13.10.1 Authority and ownership
+
+Every request has a server-authenticated principal. Maintain two roles, administrator and regular user. An administrator assigns roles, manages accounts, issues and revokes user access, approves worker enrolment and owns release decisions. A profile picture, submitted user ID, worker name or client-supplied role grants no authority. Keep worker credentials, browser access and MCP credentials separate. Disabled users immediately lose access. Treat the private, loopback-only owner console as an administrator console. A regular user must have a separately authenticated entry point that cannot issue an owner session. Protect non-loopback connections with TLS.
+
+The main server is the reserved execution target `local`. Only administrators may execute training or benchmarking there, including indirect launches, probes, conversions, retries, cloned plans, recoveries, batch submissions and nested actions. Administrators can also dispatch to registered workers. Regular users can read released inputs and workloads, review, submit, inspect and control their own training and benchmarking on enabled workers registered to them. They cannot dispatch to another owner's worker, use an unassigned legacy token, change worker ownership, install arbitrary software or use the main server as fallback. Filter inventory, job history, logs, previews, results, control routes and exports on the server. Recheck ownership at submission and claim. Audit who requested execution separately from who supplied the hardware.
+
+#### 13.10.2 Private candidates and approval
+
+A completed training, projection or transfer adapter and every measured benchmark trial become review candidates. Apply the rule to local and remote work, including administrator submissions and bulk runs. No automatic approval. A candidate records type, immutable output identity, producing job and attempt, submitter, execution worker and contributor, input lineage, timestamps, status and decision history. The submitter can inspect their own pending or rejected submissions privately. Administrators can inspect all candidates in an **Approvals** screen and approve or reject them individually or as a reviewed selection. Record reviewer, time and reason. Require a reason for rejection. Conflicting or repeated decisions cannot release an output twice.
+
+Keep pending and rejected outputs out of the shared Library, experiment selection, dashboard, aggregates, comparisons, exports, publication, scoring and input resolution by ID. Check access in the common service, including job payloads, result records and MCP. Only approved candidates may enter ordinary discovery and downstream work. A pending result never affects a public score or pair count. Rejection preserves review evidence and blocks dependent work with an explicit explanation. Re-running creates a new candidate. Preserve previously released workspace content during migration.
+
+#### 13.10.3 Bulk server jobs
+
+Provide an administrator-only **Bulk jobs** screen and corresponding preview, submit and status commands. Allow multi-entry training and benchmarking, independently or as one dependent campaign. Support applying a set of specialists to a new base, selecting existing approved adapters for benchmarking, and selecting workloads, engine, repetitions and an explicit job budget. Show the resolved base, specialist or adapter, trainer configuration, workloads, trial counts, dependencies, exclusions and blockers before submission. Pin the selected versions and parameters. Preview must have no execution side effects. Reject a stale review, duplicate entries and a budget overrun. Submission creates a durable campaign with per-entry status, job links and failures.
+
+For a combined campaign, queue independent training entries first. Hold each dependent benchmark until the exact corresponding adapter is approved. Then use the approved adapter and matching control on the selected base. Require the normal activation checks and frozen benchmark conditions. Never substitute another build or use matching names as identity. A rejected or failed dependency blocks its branch without preventing independent branches from progressing. Persist campaign progress across restarts and avoid duplicate dispatch on repeated ticks or submissions. Each measured output still goes through Approvals before it can affect published comparisons. The owner can inspect and stop remaining work centrally.
+
+#### 13.10.4 Acceptance
+
+Verify with two ordinary users and an administrator. Exercise owner, user and worker sessions, disallowed direct and indirect local launches, foreign assignments and revoked access, successful own-worker training and benchmarking, private versus released results, direct object lookup, rejection and concurrent decisions. Exercise bulk training alone, benchmarking alone and a new-base campaign through the approval boundary. Verify restart and idempotency. Record implementation decisions and evidence in the operating guide and acceptance checklist.
+
+#### 13.10.5 Implementation choices and rationale · 0.5.0
+
+| Decision | Behaviour and reason |
+|---|---|
+| Three interfaces in one process | Keep the trusted owner console on loopback. Opt in to separate account and worker listeners with independent TLS settings. Each listener exposes only its own authentication mechanisms. This preserves one scheduler and avoids giving a remote browser or compute host the local owner session. Anyone with direct access to the owner port is an administrator. |
+| User role and revocable access | Existing contributor profiles default to User. An administrator issues a random per-account token shown once. Store its hash and revalidate the token, role and enabled status on every portal request. The browser uses an HTTP-only, same-site cookie. API and MCP clients can use the account bearer. Rotation invalidates previous access. The device grant issues a distinct worker credential. |
+| Common command and queue checks | The service derives the actor from the authenticated transport. A regular user gets a finite list of commands and nested worker operations. Check assignment when selecting, enqueueing and claiming work. This keeps hidden controls, explicit IDs, retries and automated clients subject to the same rules. Only an administrator may schedule execution on the main node. |
+| Private production and review | Stage new local adapter and trial IDs under the producing attempt before other readers can see them. Register pending candidates as part of job completion or acceptance of verified worker uploads. Filter ordinary catalogue and result reads, including scoring and exports. Retain existing workspace releases on upgrade. The separate evidence view lets the submitter check private work and an administrator decide on an exact selection in one transaction. A stale item invalidates the whole selection. |
+| Read consistency and retry history | Read release status and the corresponding catalogue entries, benchmark trials and scores in one SQLite snapshot. Validate a decision against the recorded producing attempt. A successful part of a mixed worker batch stays reviewable when another part is retried. |
+| Automatic Trans-LoRA preparation | When Direct SFT includes an authorised kit request, wait for the specific source adapter's approval before running the kit job. Keep the producing account and worker, the reviewed data and the pinned plan. Rejection cancels that follow-up. The worker receives the full benchmark holdout for a Trans-LoRA transfer's overlap check. Teacher preparation alone requires no holdout transfer. |
+| Contribution accounting | Count accepted successful units once at completion. The submitter and the host contributor can differ. Review determines visibility and downstream eligibility independently, so a later rejection does not erase the computation performed. |
+| Durable server campaigns | Expand entries and pin the inputs in a digest before submission. Limit the explicit budget to 10,000 jobs. One specialist, one workload and one repetition need four jobs for training, activation probe, control and adapted trial. The ordinary scheduler advances each branch using stable stage identities and request keys, reconciling a job after an interrupted state update. Save the campaign once per scheduler pass when its state changes. The stage identities allow restart without double submission even if a job was queued before the last save. |
+| Campaign retries and authority | Record the submitted parameters and reviewed plan as separate digests. An identical retry recovers the existing campaign even after an input changes. A changed request needs a fresh review. Recheck the submitter before advancing stages and before a queued job starts on the main node. Disable further execution after loss of administrator access. Running jobs may finish and their candidates still require review. |
+| Approval-dependent benchmarking | Wait for the exact trained adapter to be released before probing and freezing a matched experiment. A profile bound to a particular adapter can evaluate that existing binding. Use an engine that loads a new adapter at execution time for a combined campaign. Hold measured trials separately for review and keep failures local to each branch. |
+
+The [operator guide](DISTRIBUTED.md) includes the launch commands, enrolment flow, access boundaries, example campaign and recovery rules. The [execution evidence](evidence/distributed.md) separates live device checks, CPU fixtures and simulations.
 
 ### Design references
 

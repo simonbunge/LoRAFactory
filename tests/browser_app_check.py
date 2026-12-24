@@ -121,7 +121,9 @@ def main():
                     "Results",
                     "Publish",
                 ]:
-                    page.locator("nav button").filter(has_text=label).click()
+                    page.locator("nav").get_by_role(
+                        "button", name=label, exact=True
+                    ).click()
                     assert page.locator("h1").inner_text() == label
                     if label == "Factory":
                         factory_form = page.locator("form").filter(
@@ -445,7 +447,9 @@ def main():
                                 path=str(Path(screenshot_dir) / "factory.png"),
                                 full_page=True,
                             )
-                page.locator("nav button").filter(has_text="Jobs").click()
+                page.locator("nav").get_by_role(
+                    "button", name="Jobs", exact=True
+                ).click()
                 page.route(
                     "**/api/job",
                     lambda route: route.fulfill(status=200, json={"attempts": []}),

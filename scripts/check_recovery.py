@@ -6,6 +6,11 @@ import tempfile
 from pathlib import Path
 
 os.environ.update(HF_HUB_OFFLINE="1", OMP_NUM_THREADS="1")
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.ml_cli import fixture
 from lorafactory.runner import run_once
@@ -54,13 +59,16 @@ def run(root):
     assert len(batch["jobs"]) == 2
     first = run_once(store)
     assert first["status"] == "succeeded", store.events()
+    review_store_outputs(store, [first["id"]], "adapter", 1)
     second = run_once(store)
     assert second["status"] == "succeeded", store.events()
+    review_store_outputs(store, [second["id"]], "adapter", 1)
     cp = store.call("checkpoints", {"id": first["id"]})["items"][-1]
     assert cp["step"] == 2 and cp["modes"] == ["exact", "warm_start", "restart"]
     store.call("recover_training", dict(cp, id=first["id"], mode="exact"))
     resumed = run_once(store)
     assert resumed["status"] == "succeeded", store.events()
+    review_store_outputs(store, [resumed["id"]], "adapter", 1)
     assert (
         resumed["result"]["training"]["losses"] == first["result"]["training"]["losses"]
     )
@@ -103,6 +111,7 @@ def run(root):
         complete["status"] == "succeeded"
         and complete["result"]["training"]["steps"] == 100
     ), complete
+    review_store_outputs(store, [complete["id"]], "adapter", 1)
     print(
         "Cancelled a live training process after step 5. Exact recovery finished 100 steps."
     )

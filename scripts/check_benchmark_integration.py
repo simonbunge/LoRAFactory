@@ -7,6 +7,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.runner import run_once
 from lorafactory.store import Store
@@ -50,6 +55,7 @@ with tempfile.TemporaryDirectory(prefix="lorafactory-benchmark-") as tmp:
     assert jobs["count"] == 1
     result = run_once(store)
     assert result["status"] == "succeeded", result
+    review_store_outputs(store, jobs["jobs"], "benchmark", 1)
     report = store.call("benchmark_comparison", {"id": exp["id"]})
     assert len(report["facts"]) == 1
     print(

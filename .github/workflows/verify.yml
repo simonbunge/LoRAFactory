@@ -45,9 +45,29 @@ jobs:
         run: uv run --locked python tests/browser_assets_check.py
       - name: Check the browser UI and trainer selection
         run: uv run --locked python tests/browser_app_check.py
+      - name: Check engine deployment and server controls in Chromium
+        run: uv run --locked python tests/browser_engines_check.py
+      - name: Check worker registration and inventory in Chromium
+        run: uv run --locked python tests/browser_fleet_check.py
+      - name: Check workload curation in Chromium
+        run: uv run --locked python tests/browser_workloads_check.py
+      - name: Check users and worker approval in Chromium
+        run: uv run --locked python tests/browser_users_check.py
+      - name: Check the headless worker grant and revocation
+        run: uv run --locked python tests/check_worker_enrollment.py
+      - name: Select a real worker in Chromium and check its inventory
+        run: uv run --locked python tests/browser_execution_check.py
+      - name: Check role-based review and release decisions
+        run: uv run --locked python tests/browser_approvals_check.py
+      - name: Check bulk job entry, review and cancellation
+        run: uv run --locked python tests/browser_campaigns_check.py
       - name: Run real local CPU fixtures and the full suite
         run: uv run --locked --extra ml python -m pytest --with-ml -q --tb=short
+      - name: Train and benchmark on a registered worker through the user portal
+        run: uv run --locked --extra ml python tests/browser_member_check.py
       - name: Interrupt and resume a real local CPU training job
         run: uv run --locked --extra ml python scripts/check_recovery.py
-      - name: Package the application
-        run: uv build --wheel
+      - name: Package server and worker wheels
+        run: uv run --locked python scripts/build_releases.py --out-dir .local/release-ci
+      - name: Install both wheels independently and train with the worker package
+        run: uv run --locked python scripts/check_releases.py .local/release-ci --offline --with-worker-ml

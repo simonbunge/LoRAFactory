@@ -16,6 +16,11 @@ import sys
 import uuid
 from pathlib import Path
 
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.runner import run_once
 from lorafactory.runtimes import TRAINER_PINS, select_trainer_recipe
@@ -164,6 +169,7 @@ def launch(store, payload):
     if job["payload"]["plan"]["digest"] != plan["digest"]:
         raise ValueError("Launched a different plan")
     result = run_job(store, job["id"])
+    review_store_outputs(store, [job["id"]], "adapter", 1)
     return {"job_id": job["id"], "plan_digest": plan["digest"], **result}
 
 
@@ -273,6 +279,7 @@ def recover(store, original, mode):
         raise ValueError("Unsafe exact resume was offered")
     job = store.call("recover_training", dict(command, mode=mode))
     result = run_job(store, job["id"])
+    review_store_outputs(store, [job["id"]], "adapter", 1)
     recovery = result["asset"]["metadata"]["recovery"]
     if recovery["digest"] != check["digest"] or recovery["mode"] != mode:
         raise ValueError("Incorrect recovery provenance")

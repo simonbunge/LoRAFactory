@@ -1,0 +1,44 @@
+name: Build release artifacts
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: Server and worker wheels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - run: uv python install 3.12
+      - name: Require matching release tag
+        run: uv run --locked python -c 'import os,tomllib; assert os.environ["GITHUB_REF_NAME"] == "v" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]'
+      - name: Build and inspect both wheels
+        run: uv run --locked python scripts/build_releases.py --out-dir dist/releases
+      - name: Verify separate installs
+        run: uv run --locked python scripts/check_releases.py dist/releases --offline
+      - name: Upload server
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: lorafactory-server-${{ github.ref_name }}
+          path: |
+            dist/releases/server/*.whl
+            dist/releases/SHA256SUMS
+          if-no-files-found: error
+      - name: Upload worker
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: lorafactory-worker-${{ github.ref_name }}
+          path: |
+            dist/releases/worker/*.whl
+            dist/releases/SHA256SUMS
+          if-no-files-found: error

@@ -1,0 +1,24 @@
+.workload-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:18px;align-items:start}
+.workload-column{display:grid;gap:18px;min-width:0}
+.workload-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:15px 0}
+.workload-toolbar label{display:grid;gap:6px;font-size:12px;color:#596579;flex:1;min-width:140px}
+.workload-toolbar .check{display:flex;align-items:center;gap:7px;flex:0 0 auto;min-width:initial}
+.workload-entry{border-top:1px solid #edf0f4;padding:15px 0 4px;margin-top:10px}
+.workload-entry-header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.workload-entry-header strong{font-size:14px;color:#354052;overflow-wrap:anywhere}
+.workload-entry small,.workload-case small{display:block;font-size:12px;color:#87909e;line-height:1.5}
+.workload-buttons{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.workload-buttons .text-button{padding:7px 5px}
+.workload-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.workload-tag{background:#eeeffb;color:#5857a5;border-radius:4px;padding:3px 7px;font-size:11px;overflow-wrap:anywhere}
+.workload-case{border:1px solid #e7eaf1;border-radius:9px;padding:14px;margin-top:12px;background:#fbfbfd}
+.workload-case h3{margin:0;font-size:13px}.workload-case .stack{margin-top:12px}.workload-case-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.workload-case textarea{resize:vertical}.workload-case .workload-case-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.workload-import-label{display:inline-block;cursor:pointer;color:#5857a5;font-weight:600;font-size:12px;padding:8px 4px}
+.workload-import-label input{position:absolute;width:1px;height:1px;opacity:0}.workload-import-label:focus-within{outline:2px solid #5857a5;outline-offset:2px}
+.workload-review{border:1px solid #e4e4f3;border-radius:9px;background:#fafafe;padding:14px;margin-top:15px}
+.workload-review p{color:#687487;font-size:12px;line-height:1.5}.workload-history{border-top:1px solid #edf0f4;margin-top:12px;padding-top:12px}
+.workload-editor-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px}
+@media(max-width:1050px){.workload-layout{grid-template-columns:1fr}}
+.workload-multiple-choice>summary{cursor:pointer;font-weight:700;font-size:15px;color:#354052}
+.workload-multiple-choice>p{margin-top:8px}

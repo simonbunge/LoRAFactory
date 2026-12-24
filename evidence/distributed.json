@@ -1,0 +1,153 @@
+{
+  "date": "2026-12-24",
+  "version": "0.5.0",
+  "scope": "One Apple Silicon host with synthetic models. Separate centre and worker processes use loopback.",
+  "accelerator": {
+    "status": "succeeded",
+    "device": "mlx",
+    "backend": "unsloth-mlx",
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "python": "3.12.13",
+    "pins": [
+      "unsloth==2026.12.14",
+      "unsloth-zoo==2026.12.11",
+      "mlx==0.33.0",
+      "mlx-lm==0.32.2",
+      "mlx-vlm==0.8.5",
+      "transformers==5.18.0",
+      "trl==1.20.0",
+      "peft==0.22.0",
+      "datasets==4.8.5",
+      "torch==2.14.1"
+    ],
+    "probe": {
+      "device": "mlx",
+      "name": "Apple M1 Max",
+      "training": {
+        "fixture": "random-llama",
+        "format": "peft",
+        "logit_max_abs_delta": 0.0333251953125,
+        "steps": 1
+      }
+    },
+    "fixture": "random tiny local Llama, 2 layers, 128 hidden size, float16",
+    "training_rows": 9,
+    "validation_rows": 3,
+    "direct_sft": {
+      "none": {
+        "steps": 3,
+        "selected_step": 3,
+        "plan_digest": "d25e936de7161e05864883a3fce9c263afc31e91cc04d043b91c8a8945b0502d",
+        "native_checkpoint_match": true,
+        "logit_max_abs_delta": 0.0223388671875,
+        "peft_reload": {
+          "logits": 128,
+          "max_absolute_difference": 0.019846022129058838
+        }
+      },
+      "4bit": {
+        "steps": 3,
+        "selected_step": 3,
+        "plan_digest": "eb1c1a1236df781bb2bc34e9c384d7292333a33dc8a9c376faa5c319f2092f5b",
+        "native_checkpoint_match": true,
+        "logit_max_abs_delta": 0.0213623046875,
+        "peft_reload": {
+          "logits": 128,
+          "max_absolute_difference": 0.01920543611049652
+        }
+      }
+    },
+    "restart": {
+      "steps": 3,
+      "selected_step": 3,
+      "plan_digest": "d25e936de7161e05864883a3fce9c263afc31e91cc04d043b91c8a8945b0502d",
+      "native_checkpoint_match": true,
+      "logit_max_abs_delta": 0.0223388671875,
+      "peft_reload": {
+        "logits": 128,
+        "max_absolute_difference": 0.019846022129058838
+      }
+    },
+    "trans_lora": {
+      "steps": 2,
+      "selected_step": 2,
+      "plan_digest": "7d91e03bdea95544d6352ab2440ab46f2bda50635d197ff4d93671cba68c3ee7",
+      "native_checkpoint_match": true,
+      "logit_max_abs_delta": 0.0091552734375,
+      "peft_reload": {
+        "logits": 128,
+        "max_absolute_difference": 0.006825432181358337
+      }
+    },
+    "browser": {
+      "browser": "Chromium",
+      "mcp_plan_match": true,
+      "digest": "304786f28d725ece4aa68b6c3215950f440e563b763234b59dea15dea03abdc6",
+      "job": "b53a0c42681049f5b34c19ca931412e0",
+      "status": "succeeded",
+      "backend": "unsloth-mlx",
+      "device": "mlx",
+      "step": 1,
+      "native_checkpoint_match": true,
+      "logit_max_abs_delta": 0.0076904296875
+    }
+  },
+  "worker_inference": [
+    {
+      "engine": "llama.cpp",
+      "target": "metal",
+      "tag": "b13678",
+      "trials": 2,
+      "matched_pairs": 1,
+      "tokens": [
+        3,
+        3
+      ],
+      "worker_jobs": 7
+    },
+    {
+      "engine": "vllm",
+      "target": "metal",
+      "tag": "v0.35.0",
+      "trials": 2,
+      "matched_pairs": 1,
+      "tokens": [
+        3,
+        3
+      ],
+      "worker_jobs": 7
+    }
+  ],
+  "three_method_cpu_fixture": {
+    "trials": 12,
+    "matched_pairs": 9
+  },
+  "wheels": {
+    "server/lorafactory-0.5.0-py3-none-any.whl": "d1cffe76c839c09c0b90bb6dcf9e6df3970d16459d735720b248d2271b3f35a9",
+    "worker/lorafactory_worker-0.5.0-py3-none-any.whl": "794a6991277a92edea921b66f99a6a147e1c38e9efa8aa40e8fd617c8a62d99d"
+  },
+  "tests": {
+    "lightweight": {
+      "passed": 364,
+      "skipped": 5
+    },
+    "with_ml": {
+      "passed": 381,
+      "skipped": 0
+    }
+  },
+  "consistency_review": {
+    "scope": "Regression suites, Chromium member workflow, TLS enrolment, installed wheels and one browser-submitted Unsloth step on the same Apple Silicon host. The other accelerator and worker inference results are from the preceding 0.5.0 checks.",
+    "installed_packages": {
+      "lightweight_scoring": "passed",
+      "lightweight_server_cpu_worker": "passed",
+      "private_adapter": "passed",
+      "checkpoint_returned": "passed"
+    },
+    "held_kit_until_adapter_approval": "passed",
+    "read_snapshot_during_candidate_creation": "passed",
+    "mixed_batch_attempt_review": "passed",
+    "queued_campaign_privilege_change": "passed",
+    "identical_campaign_retry_after_input_change": "passed"
+  }
+}

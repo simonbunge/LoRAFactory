@@ -1,0 +1,83 @@
+      <section v-else-if="page === 'Bulk jobs'" class="campaigns-page">
+        <div class="page-heading"><div><p class="eyebrow">SERVER EXECUTION</p><h1>Bulk jobs</h1><p class="subtitle">Review and run groups of training and benchmark jobs on the server.</p></div><button class="secondary" @click="refreshCampaigns" :disabled="campaignLoading">↻ &nbsp; Refresh</button></div>
+        <div class="campaign-notice">These campaigns run on the server's local hardware. The worker selected in the top bar does not change this target.</div>
+        <div class="campaign-layout">
+          <div class="campaign-column">
+            <article class="card">
+              <h2>Configure campaign</h2><p class="subtitle">Choose one or more bases and the work to perform. Each combination is reviewed before submission.</p>
+              <form class="stack" @submit.prevent="campaignPreview">
+                <label>Campaign name<input v-model.trim="campaignForm.name" required maxlength="200" placeholder="e.g. Support adapter comparison"></label>
+                <label>Base models <small>Select every base to use. Hold Ctrl or ⌘ to select multiple.</small><select aria-label="Base models" v-model="campaignForm.bases" multiple size="5" required><option v-for="item in campaignInventory.models" :key="item.id" :value="item.id">{{ item.name }} · {{ short(item.id) }}</option></select></label>
+                <div class="campaign-options"><label class="check"><input type="checkbox" v-model="campaignForm.train"> Train specialists</label><label class="check"><input type="checkbox" v-model="campaignForm.benchmark"> Run benchmarks</label></div>
+                <template v-if="campaignForm.train">
+                  <label>Specialists <small>Each specialist's prepared training mix is used for each selected base and variation.</small><select aria-label="Specialists" v-model="campaignForm.specialists" multiple size="4" required><option v-for="item in campaignInventory.specialists" :key="item.id" :value="item.id">{{ item.name }} · {{ short(item.id) }}</option></select></label>
+                  <details open class="campaign-settings"><summary>Trainer settings</summary>
+                    <div class="stack">
+                      <label>Trainer<select aria-label="Trainer" v-model="campaignForm.trainer" @change="campaignTrainerChanged"><option value="unsloth">Unsloth</option><option value="cpu_reference">CPU reference</option></select></label>
+                      <label v-if="campaignForm.trainer === 'unsloth'">Training device<select v-model="campaignForm.device" @change="campaignDeviceChanged" required><option value="">Select a device</option><option value="mlx">Apple Silicon MLX</option><option value="cuda">NVIDIA CUDA</option></select></label>
+                      <label v-if="campaignForm.trainer === 'unsloth'">Server trainer installation<select v-model="campaignForm.installation_id" required><option value="">Select a verified installation</option><option v-for="item in campaignLocalInstallations" :key="item.id" :value="item.id">{{ item.recipe?.name || 'Unsloth' }} · {{ item.recipe?.device }} · {{ short(item.id) }}</option></select><small v-if="campaignForm.device && !campaignLocalInstallations.length">No verified server installation for this device. Install one in Runtimes.</small></label>
+                      <label v-if="campaignForm.trainer === 'unsloth'">Precision<select v-model="campaignForm.dtype"><option value="float16">float16</option><option value="bfloat16">bfloat16</option></select></label>
+                      <label>Quantization<select v-model="campaignForm.quantization"><option value="none">None</option><option v-if="campaignForm.trainer === 'unsloth'" value="4bit">4-bit</option><option v-else value="cpu_int8_weight_only">CPU int8 weight-only</option></select></label>
+                      <label>Checkpoint selection<select v-model="campaignForm.selection"><option value="final">Final checkpoint</option><option value="best_validation">Best validation loss</option></select></label>
+                      <label>Target modules <small>Separate names with commas.</small><input v-model="campaignForm.target_modules" required></label>
+                      <div class="campaign-grid-three"><label>Maximum length<input type="number" v-model.number="campaignForm.max_length" min="2" required></label><label>Micro batch<input type="number" v-model.number="campaignForm.micro_batch" min="1" required></label><label>Accumulation<input type="number" v-model.number="campaignForm.accumulation" min="1" required></label></div>
+                    </div>
+                  </details>
+                  <div class="campaign-settings"><div class="campaign-heading"><div><strong>Training variations</strong><small>One training entry is planned for each variation.</small></div><button type="button" class="secondary" @click="campaignAddVariation">Add variation</button></div>
+                    <div v-for="(variation, index) in campaignForm.variations" :key="index" class="campaign-variation">
+                      <div class="campaign-heading"><strong>Variation {{ index + 1 }}</strong><button type="button" class="text-button" :disabled="campaignForm.variations.length === 1" @click="campaignRemoveVariation(index)">Remove</button></div>
+                      <div class="campaign-grid-three"><label>Rank<input type="number" min="1" v-model.number="variation.rank" required :aria-label="'Variation ' + (index + 1) + ' rank'"></label><label>Alpha<input type="number" min="1" v-model.number="variation.alpha" required :aria-label="'Variation ' + (index + 1) + ' alpha'"></label><label>Steps<input type="number" min="1" v-model.number="variation.steps" required :aria-label="'Variation ' + (index + 1) + ' steps'"></label></div>
+                      <div class="campaign-grid-two"><label>Learning rate<input type="number" min="0.000000001" step="any" v-model.number="variation.learning_rate" required :aria-label="'Variation ' + (index + 1) + ' learning rate'"></label><label>Seed<input type="number" min="0" max="4294967295" v-model.number="variation.seed" required :aria-label="'Variation ' + (index + 1) + ' seed'"></label></div>
+                    </div>
+                  </div>
+                </template>
+                <template v-if="campaignForm.benchmark">
+                  <label>Existing adapters <small>Select released or approved adapters. Leave empty to benchmark only the newly trained outputs after approval.</small><select aria-label="Existing adapters" v-model="campaignForm.adapters" multiple size="4"><option v-for="item in campaignInventory.adapters" :key="item.id" :value="item.id">{{ item.name }} · {{ short(item.id) }}</option></select></label>
+                  <label>Workloads <small>Each selected workload applies to each benchmark entry.</small><select aria-label="Workloads" v-model="campaignForm.workloads" multiple size="4" required><option v-for="item in campaignInventory.workloads" :key="item.id" :value="item.id">{{ item.name }} · v{{ item.version || 1 }} · {{ short(item.id) }}</option></select></label>
+                  <label>Server engine<select aria-label="Server engine" v-model="campaignForm.engine_id" required><option value="transformers-local">Local Transformers</option><option value="torch-gpt2-local">Local Torch GPT-2</option><option v-for="engine in campaignInventory.engines" :key="engine.id" :value="'server:' + engine.id">{{ engine.name }} · {{ engine.engine }} · {{ engine.endpoint }}</option></select></label>
+                  <label>Repetitions<input type="number" min="1" max="10000" v-model.number="campaignForm.repetitions" required></label>
+                </template>
+                <label>Job budget <small>Maximum total queued jobs, including probes and trials.</small><input type="number" min="1" max="10000" v-model.number="campaignForm.job_budget" required></label>
+                <p class="campaign-hint">{{ campaignEntryCount }} proposed entries. The review calculates the job count and explains exclusions.</p>
+                <button class="primary" :disabled="busy || !campaignCanPreview">Review campaign</button>
+              </form>
+            </article>
+            <article v-if="campaignReview" class="card campaign-review">
+              <div class="campaign-heading"><div><h2>Campaign review</h2><p>{{ campaignReview.plan.entries.length }} entries · {{ campaignReview.plan.total_jobs }} estimated jobs · budget {{ campaignReview.plan.job_budget }}</p></div><span class="badge" :class="campaignReview.plan.total_jobs <= campaignReview.plan.job_budget ? 'good' : 'bad'">{{ campaignReview.plan.total_jobs <= campaignReview.plan.job_budget ? 'Within budget' : 'Over budget' }}</span></div>
+              <div v-for="entry in campaignReview.plan.entries" :key="entry.index" class="campaign-entry">
+                <div class="campaign-heading"><div><strong>{{ campaignEntryLabel(entry) }}</strong><small>{{ entry.kind }} · {{ entry.estimated_jobs }} estimated jobs</small></div><span class="badge" :class="entry.eligible ? 'good' : 'bad'">{{ entry.eligible ? 'Eligible' : 'Blocked' }}</span></div>
+                <div class="campaign-entry-info">Base ID · {{ entry.input.base_id }}<br>{{ entry.input.specialist_id ? 'Specialist ID' : 'Adapter ID' }} · {{ entry.input.specialist_id || entry.input.adapter_id }}</div>
+                <div v-if="entry.input.workload_ids?.length" class="campaign-entry-info">Workloads · {{ entry.input.workload_ids.map(campaignName).join(', ') }}<br>Engine · {{ entry.input.engine_id }}<br>Repetitions · {{ entry.input.repetitions }}</div>
+                <div v-if="entry.benchmark?.trials != null" class="campaign-entry-info">Benchmark trials · {{ entry.benchmark.trials }}</div>
+                <div v-if="entry.dependencies?.length" class="campaign-entry-info">Dependencies · {{ entry.dependencies.join(' → ') }}</div>
+                <ul v-if="entry.reasons?.length" class="campaign-reasons"><li v-for="reason in entry.reasons" :key="reason">{{ reason }}</li></ul>
+                <details><summary>Resolved inputs and configuration</summary><pre>{{ JSON.stringify(entry, null, 2) }}</pre></details>
+              </div>
+              <ul v-if="campaignReview.plan.reasons?.length" class="campaign-reasons"><li v-for="reason in campaignReview.plan.reasons" :key="reason">{{ reason }}</li></ul>
+              <button class="primary" :disabled="busy || campaignReview.plan.eligible === false || campaignReview.plan.total_jobs > campaignReview.plan.job_budget || !campaignReview.plan.entries.some(entry => entry.eligible)" @click="campaignSubmit">Submit reviewed campaign</button>
+            </article>
+          </div>
+          <div class="campaign-column">
+            <article class="card" id="campaign-progress">
+              <div class="campaign-heading"><div><h2>Campaigns</h2><p>Inspect durable progress and individual job failures.</p></div><span class="count">{{ campaigns.length }}</span></div>
+              <div v-if="!campaigns.length" class="empty"><strong>No campaigns yet</strong><p>Submitted campaigns appear here.</p></div>
+              <div v-for="item in campaigns" :key="item.id" class="campaign-entry">
+                <div class="campaign-heading"><div><strong>{{ item.name }}</strong><small>{{ short(item.id) }} · {{ date(item.created) }}</small></div><span class="badge" :class="statusClass(item.status)">{{ item.status }}</span></div>
+                <div class="campaign-actions"><button class="text-button" @click="campaignOpen(item.id)">Inspect</button><button v-if="item.status === 'running'" class="text-button" :disabled="busy" @click="campaignCancel(item)">Stop</button></div>
+              </div>
+              <div v-if="campaignSelected" class="campaign-progress-detail">
+                <div class="campaign-heading"><div><h3>{{ campaignSelected.name }}</h3><small>{{ campaignSelected.id }}</small></div><button class="text-button" @click="campaignSelected = null">Close</button></div>
+                <p>Status · <strong>{{ campaignSelected.status }}</strong></p>
+                <div v-for="(entry, index) in campaignSelected.entries" :key="index" class="campaign-entry">
+                  <div class="campaign-heading"><div><strong>{{ campaignEntryLabel(entry) }}</strong><small>{{ campaignPhase(entry) }}</small></div><span class="badge" :class="statusClass(entry.status)">{{ entry.status }}</span></div>
+                  <p v-if="entry.progress != null" class="campaign-hint">Progress · {{ typeof entry.progress === 'number' ? Math.round(entry.progress * 100) + '%' : entry.progress }}</p>
+                  <p v-if="entry.error" class="campaign-error">{{ entry.error }}</p>
+                  <p v-if="entry.reason" class="campaign-error">{{ entry.reason }}</p>
+                  <div class="campaign-actions"><button v-for="id in campaignEntryJobs(entry)" :key="id" class="text-button" @click="campaignInspectJob(id)">Job {{ short(id) }}{{ campaignJobStatus(id) }}</button><button v-if="entry.experiment_id" class="text-button" @click="openResults(entry.experiment_id)">Results</button></div>
+                  <details><summary>Branch details</summary><pre>{{ JSON.stringify(entry, null, 2) }}</pre></details>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>

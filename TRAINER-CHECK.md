@@ -18,6 +18,8 @@ uv run --locked --extra ml python scripts/check_unsloth.py .local/trainer-check 
 
 The test uses the local job queue directly. Leave the web server stopped for this scratch directory. It generates a floating-point Llama with two layers, nine training rows and three validation rows. It runs three steps of FP16 LoRA and three of 4-bit QLoRA, saves every step, selects the lowest validation loss and independently loads each registered PEFT adapter against the original base.
 
+In the 0.5.0 verification scripts, the test checks that new candidates stay private and approves only the exact outputs produced by the disposable fixture. Never run it in a live workspace.
+
 For wider coverage add `--trans` for Trans-LoRA and `--restart` for recovery from the pinned base. To test adapter warm start on a capable trainer use `--warm-start` in place of `--restart`. An unsupported request must stop with a reason. Do not change a requested mode to obtain a pass.
 
 When browser verification is requested and Playwright Chromium is available, run the following on the same successful workspace. It uses the recorded device and installation, compares the browser and authenticated MCP plans and checks a real one-step job after the browser closes.

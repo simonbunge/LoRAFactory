@@ -8,6 +8,11 @@ import tempfile
 from contextlib import nullcontext
 from pathlib import Path
 
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.runner import run_once
 from lorafactory.store import Store
@@ -102,6 +107,7 @@ with workspace as tmp:
     for _ in submitted["jobs"]:
         job = run_once(store)
         assert job["status"] == "succeeded", job
+    review_store_outputs(store, submitted["jobs"], "benchmark", 2 * repetitions)
     report = store.call("benchmark_comparison", {"id": exp["id"]})
     assert (
         len(report["facts"]) == 2 * repetitions

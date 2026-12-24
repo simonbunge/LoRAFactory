@@ -1,0 +1,82 @@
+      <section v-else-if="page === 'Workloads'" class="workloads-page">
+        <div class="page-heading">
+          <div><p class="eyebrow">EVALUATION</p><h1>Workloads</h1><p class="subtitle">Curate reusable cases for comparisons and performance tests.</p></div>
+          <button class="secondary" @click="workloadNew">New workload</button>
+        </div>
+        <div class="workload-layout">
+          <div class="workload-column">
+            <article class="card">
+              <div class="card-heading"><div><h2>Workload library <span class="count">{{ curatedWorkloads.length }}</span></h2><p>Search, inspect and reuse saved versions.</p></div><button class="text-button" @click="refreshWorkloadList">Refresh</button></div>
+              <div class="workload-toolbar">
+                <label>Search workloads<input v-model.trim="workloadSearch" placeholder="Name, tag or ID"></label>
+                <label>Tag<select aria-label="Filter by workload tag" v-model="workloadTagFilter"><option value="">All tags</option><option v-for="tag in workloadTags" :key="tag" :value="tag">{{ tag }}</option></select></label>
+                <label class="check"><input type="checkbox" v-model="workloadShowArchived"> Show archived</label>
+              </div>
+              <div v-if="!visibleWorkloadSeries.length" class="empty"><strong>No matching workloads</strong><p>Create or import a set of cases to use in an experiment.</p></div>
+              <div v-for="row in visibleWorkloadSeries" :key="row.series_id" class="workload-entry">
+                <div class="workload-entry-header"><div><strong>{{ row.current.name }}</strong><small>{{ row.current.mode || 'custom_prompt' }} · {{ row.current.cases.length }} cases · version {{ row.current.version || 1 }} · {{ short(row.head_id) }}</small></div><span class="badge" :class="row.archived ? 'neutral' : 'good'">{{ row.archived ? 'Archived' : 'Active' }}</span></div>
+                <div v-if="row.current.tags?.length" class="workload-tags"><span class="workload-tag" v-for="tag in row.current.tags" :key="tag">{{ tag }}</span></div>
+                <div class="workload-buttons">
+                  <button v-if="!row.archived" class="text-button" @click="workloadUse(row.current, true)">Edit</button>
+                  <button class="text-button" @click="workloadUse(row.current, false)">Clone</button>
+                  <button class="text-button" @click="workloadOpenHistory(row)">History · {{ row.version_count }}</button>
+                  <button class="text-button" @click="workloadExport(row.current)">Export</button>
+                  <button class="text-button" @click="workloadSetArchived(row, !row.archived)">{{ row.archived ? 'Restore' : 'Archive' }}</button>
+                </div>
+              </div>
+              <div v-if="workloadHistory" class="workload-history">
+                <div class="workload-entry-header"><h3>Version history</h3><button class="text-button" @click="workloadHistory = null">Close</button></div>
+                <div v-for="version in workloadHistory.versions" :key="version.id" class="compact-row"><div><strong>{{ version.name }} · version {{ version.version || 1 }}</strong><small>{{ version.cases.length }} cases · {{ short(version.id) }}<span v-if="version.id === workloadHistory.head_id"> · current</span></small></div><div class="workload-buttons"><button class="text-button" @click="workloadUse(version, false)">Clone</button><button class="text-button" @click="workloadExport(version)">Export</button></div></div>
+              </div>
+            </article>
+            <details class="card workload-multiple-choice">
+              <summary>Import multiple-choice benchmark</summary>
+              <p class="subtitle">Enter a pinned local release and split. No remote download is started.</p>
+              <form class="stack" @submit.prevent="importMultipleChoice().then(refreshWorkloadList)">
+                <label>Name<input v-model="multipleChoice.name" required></label><label>Release<input v-model="multipleChoice.release" required></label><label>Split<input v-model="multipleChoice.split" required></label>
+                <label>Cases <small>JSON array with id, question, choices and zero-based answer index.</small><textarea v-model="multipleChoice.cases" rows="5"></textarea></label>
+                <button class="secondary" :disabled="busy">Import workload</button>
+              </form>
+            </details>
+          </div>
+          <div class="workload-column">
+            <article id="workload-editor" class="card">
+              <div class="card-heading"><div><h2>{{ workloadEditingId ? 'Edit workload' : 'Create workload' }}</h2><p>{{ workloadEditingId ? 'Saving creates a new version. Earlier experiments keep their original cases.' : 'Build a set of cases or import an existing workload.' }}</p></div></div>
+              <div class="workload-buttons"><label class="workload-import-label">Import JSON<input aria-label="Import workload JSON" type="file" accept=".json,application/json" @change="workloadImport"></label><span v-if="workloadImportName" class="engine-hint">{{ workloadImportName }}</span></div>
+              <p v-if="workloadImportError" class="engine-inline-error" role="alert">{{ workloadImportError }}</p>
+              <form class="stack" @submit.prevent="workloadPreviewDraft">
+                <label>Workload name<input v-model.trim="workloadDraft.name" required maxlength="200" placeholder="e.g. Support answers"></label>
+                <label>Workload mode<select v-model="workloadDraft.mode"><option value="custom_prompt">Custom prompt</option><option value="custom_agent">Read-only agent task</option><option value="performance">Performance workload</option></select></label>
+                <label>Workload tags <small>Separate tags with commas.</small><input v-model="workloadDraft.tags" placeholder="e.g. held-out, customer-support"></label>
+                <div>
+                  <div class="workload-entry-header"><div><h3>Cases · {{ workloadDraft.cases.length }}</h3><small>Warm-up cases must come before measured cases.</small></div><button type="button" class="secondary" @click="workloadAddCase">Add case</button></div>
+                  <div v-for="(item, index) in workloadDraft.cases" :key="index" class="workload-case">
+                    <div class="workload-case-head"><h3>Case {{ index + 1 }}</h3><div class="workload-case-actions"><button type="button" class="text-button" :disabled="index === 0" :aria-label="'Move case ' + (index + 1) + ' up'" @click="workloadMoveCase(index, -1)">↑</button><button type="button" class="text-button" :disabled="index === workloadDraft.cases.length - 1" :aria-label="'Move case ' + (index + 1) + ' down'" @click="workloadMoveCase(index, 1)">↓</button><button type="button" class="text-button" :aria-label="'Remove case ' + (index + 1)" @click="workloadRemoveCase(index)">Remove</button></div></div>
+                    <div class="stack">
+                      <label>Case ID<input v-model.trim="item.id" required :aria-label="'Case ' + (index + 1) + ' ID'"></label>
+                      <label>Prompt<textarea v-model="item.prompt" rows="3" required :aria-label="'Case ' + (index + 1) + ' prompt'"></textarea></label>
+                      <label>Expected answer<textarea v-model="item.expected" rows="2" :aria-label="'Case ' + (index + 1) + ' expected answer'"></textarea></label>
+                      <label class="check"><input type="checkbox" v-model="item.expectedJson"> Interpret the expected answer as JSON</label>
+                      <label>Phase<select v-model="item.phase" :aria-label="'Case ' + (index + 1) + ' phase'"><option value="measured">Measured</option><option value="warmup">Warm-up</option></select></label>
+                      <label>Case tags<input v-model="item.tags" :aria-label="'Case ' + (index + 1) + ' tags'" placeholder="e.g. factual, easy"></label>
+                      <details><summary>Execution limits</summary>
+                        <label>Maximum output tokens<input type="number" min="1" step="1" v-model.number="item.maxNewTokens" :aria-label="'Case ' + (index + 1) + ' maximum output tokens'" placeholder="Default 16"></label>
+                        <label>Timeout in seconds<input type="number" min="1" step="1" v-model.number="item.timeout" :aria-label="'Case ' + (index + 1) + ' timeout'" placeholder="Default 120"></label>
+                        <label v-if="workloadDraft.mode === 'custom_agent'">Maximum agent turns<input type="number" min="1" step="1" v-model.number="item.maxTurns" :aria-label="'Case ' + (index + 1) + ' maximum turns'" placeholder="Default 3"></label>
+                      </details>
+                    </div>
+                  </div>
+                </div>
+                <div class="workload-editor-actions"><button class="secondary" :disabled="busy || !workloadDraft.cases.length">Preview workload</button><button type="button" class="text-button" @click="workloadNew">Clear</button></div>
+              </form>
+              <div v-if="workloadReview" class="workload-review">
+                <strong>Review version {{ workloadReview.plan.version }}</strong>
+                <p>{{ workloadReview.plan.case_count }} cases · {{ workloadReview.plan.measured }} measured · {{ workloadReview.plan.warmup }} warm-up</p>
+                <p v-if="workloadReview.plan.parent_id">Earlier versions and frozen experiments stay unchanged.</p>
+                <details><summary>Reviewed cases</summary><pre>{{ JSON.stringify(workloadReview.plan.workload.cases, null, 2) }}</pre></details>
+                <button class="primary" :disabled="busy" @click="workloadSaveDraft">Save workload</button>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>

@@ -1,13 +1,12 @@
 import json
-import os
 import platform
-import shutil
 import sys
 import time
 from importlib.metadata import version
 
 import psutil
 
+from . import hardware
 from .runner import control
 from .schemas import public_actions as actions
 
@@ -30,7 +29,6 @@ ACTIONS = {
 
 
 def machine(store):
-    disk = shutil.disk_usage(store.root)
     ram = psutil.virtual_memory()
     return dict(
         id="local",
@@ -40,9 +38,9 @@ def machine(store):
         python=sys.version.split()[0],
         status="online",
         isolation=["native trusted subprocess"],
-        capacity=dict(cpu=os.cpu_count(), disk=disk.free, ram=ram.available, gpu=0),
         memory=ram.total,
         heartbeat=time.time(),
+        **hardware.inventory(store),
     )
 
 

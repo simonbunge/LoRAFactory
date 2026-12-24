@@ -1,0 +1,5 @@
+.executor{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;margin-right:14px}.executor select{width:auto;max-width:26vw;padding:6px 9px}.sidebar nav{min-height:0;overflow:auto}@media(max-width:650px){.topbar .breadcrumb,.topbar .breadcrumb-sep{display:none}}
+.execution-review{z-index:1000}
+.execution-review .compact-row>div{overflow-wrap:anywhere;min-width:0}
+.execution-review pre{max-height:240px;overflow:auto}
+.signed-in{min-width:0;overflow-wrap:anywhere}.signed-in small{display:block}.signed-in .text-button{color:inherit;padding:4px 0}

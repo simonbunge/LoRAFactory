@@ -1,0 +1,227 @@
+{
+  "application": "0.3.0",
+  "date": "2026-12-24",
+  "os": "macOS 27.3",
+  "architecture": "arm64",
+  "python": "3.12.13",
+  "hardware": "Apple M1 Max",
+  "synthetic_inputs": true,
+  "installations": [
+    {
+      "engine": "llama.cpp",
+      "tag": "b5046",
+      "target": "metal",
+      "source_url": "https://github.com/ggml-org/llama.cpp/releases/tag/b5046",
+      "assets": [
+        {
+          "asset_id": 243456455,
+          "checksum_source": "local",
+          "name": "llama-b5046-bin-macos-arm64.zip",
+          "sha256": "2aeed11c27e005722fa2247163f696092f8a0be7a9adfde18f259e68a80d7990",
+          "size": 25137313,
+          "updated_at": "2025-04-04T07:00:25Z",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b5046/llama-b5046-bin-macos-arm64.zip"
+        }
+      ],
+      "status": "verified"
+    },
+    {
+      "engine": "vllm",
+      "tag": "v0.35.0",
+      "target": "metal",
+      "source_url": "https://github.com/vllm-project/vllm/releases/tag/v0.35.0",
+      "assets": [
+        {
+          "name": "vllm-0.35.0+cpu-cp38-abi3-macosx_11_0_arm64.whl",
+          "sha256": "31e7b8ca7809374be4040c48911f433a8e8a1a27909e7f96231585a0388653c7",
+          "size": 37675350,
+          "url": "https://github.com/vllm-project/vllm/releases/download/v0.35.0/vllm-0.35.0%2Bcpu-cp38-abi3-macosx_11_0_arm64.whl"
+        },
+        {
+          "name": "vllm_metal-0.35.0-cp312-cp312-macosx_15_0_arm64.whl",
+          "sha256": "71ae9c25f49e533e223bd4e1a7abababe79c968ec80389b7acd899ea66e352dc",
+          "size": 3823270,
+          "url": "https://github.com/vllm-project/vllm-metal/releases/download/v0.35.0/vllm_metal-0.35.0-cp312-cp312-macosx_15_0_arm64.whl"
+        }
+      ],
+      "status": "verified"
+    },
+    {
+      "engine": "llama.cpp",
+      "tag": "b13678",
+      "target": "metal",
+      "source_url": "https://github.com/ggml-org/llama.cpp/releases/tag/b13678",
+      "assets": [
+        {
+          "name": "llama-b13678-bin-macos-arm64.tar.gz",
+          "sha256": "5c14ab308d839fd1ae14aa9a81704d376faac7eb34a2a1b7e2a4e79b928332c0",
+          "size": 17906539,
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13678/llama-b13678-bin-macos-arm64.tar.gz"
+        }
+      ],
+      "status": "verified"
+    }
+  ],
+  "benchmarks": [
+    {
+      "engine": "llama.cpp",
+      "tag": "b5046",
+      "device": "Metal: Apple M1 Max (53084 MiB, 53084 MiB free)",
+      "model_digest": "26702a5d047275ba242fd71a51cd30ba44c619d55ac0db2962664cb2241802e8",
+      "adapter_digest": null,
+      "matched_pairs": 0,
+      "activation_probe": null,
+      "trials": [
+        {
+          "adapter": false,
+          "phase": "measured",
+          "input_tokens": 5,
+          "output_tokens": 3,
+          "status": "succeeded"
+        }
+      ],
+      "target": "metal"
+    },
+    {
+      "engine": "vllm",
+      "tag": "v0.35.0",
+      "device": "metal MetalPlatform",
+      "model_digest": "0eaa22cccc389320bba1d3ec844f4a641c2bcaffd511551640a71711e83f5875",
+      "adapter_digest": "93b0063946d66a3cf8358e2c55bbbfb18d803c1777ec22d2fd31ff9013d5daa4",
+      "matched_pairs": 1,
+      "activation_probe": "passed",
+      "trials": [
+        {
+          "adapter": false,
+          "phase": "measured",
+          "input_tokens": 1,
+          "output_tokens": 3,
+          "status": "succeeded"
+        },
+        {
+          "adapter": true,
+          "phase": "measured",
+          "input_tokens": 1,
+          "output_tokens": 3,
+          "status": "succeeded"
+        }
+      ],
+      "target": "metal"
+    },
+    {
+      "engine": "llama.cpp",
+      "tag": "b13678",
+      "device": "MTL0: Apple M1 Max (53084 MiB, 53083 MiB free)",
+      "model_digest": "26702a5d047275ba242fd71a51cd30ba44c619d55ac0db2962664cb2241802e8",
+      "adapter_digest": null,
+      "matched_pairs": 0,
+      "activation_probe": null,
+      "trials": [
+        {
+          "adapter": false,
+          "phase": "measured",
+          "input_tokens": 5,
+          "output_tokens": 3,
+          "status": "succeeded"
+        }
+      ],
+      "target": "metal"
+    },
+    {
+      "engine": "llama.cpp",
+      "tag": "b13678",
+      "device": "MTL0: Apple M1 Max (53084 MiB, 53083 MiB free)",
+      "model_digest": "26702a5d047275ba242fd71a51cd30ba44c619d55ac0db2962664cb2241802e8",
+      "adapter_digest": "6adabcc46b6ed41a7d7e848dd8d6727d9a45c94e9b6e358d69739b2ff4bb8e61",
+      "matched_pairs": 1,
+      "activation_probe": "passed",
+      "trials": [
+        {
+          "adapter": false,
+          "phase": "measured",
+          "input_tokens": 5,
+          "output_tokens": 3,
+          "status": "succeeded"
+        },
+        {
+          "adapter": true,
+          "phase": "measured",
+          "input_tokens": 5,
+          "output_tokens": 3,
+          "status": "succeeded"
+        }
+      ],
+      "target": "metal"
+    },
+    {
+      "engine": "llama.cpp",
+      "target": "cpu",
+      "tag": "b13678",
+      "device": "CPU",
+      "model_digest": "26702a5d047275ba242fd71a51cd30ba44c619d55ac0db2962664cb2241802e8",
+      "adapter_digest": "6adabcc46b6ed41a7d7e848dd8d6727d9a45c94e9b6e358d69739b2ff4bb8e61",
+      "matched_pairs": 1,
+      "activation_probe": "passed",
+      "trials": [
+        {
+          "adapter": false,
+          "phase": "measured",
+          "input_tokens": 5,
+          "output_tokens": 3,
+          "status": "succeeded"
+        },
+        {
+          "adapter": true,
+          "phase": "measured",
+          "input_tokens": 5,
+          "output_tokens": 3,
+          "status": "succeeded"
+        }
+      ]
+    }
+  ],
+  "simultaneous_servers": [
+    {
+      "engine": "llama.cpp",
+      "tag": "b13678",
+      "endpoint": "http://127.0.0.1:18081",
+      "device": "MTL0: Apple M1 Max (53084 MiB, 53083 MiB free)",
+      "output_tokens": [
+        2,
+        2
+      ],
+      "web_mcp_preview_match": true
+    },
+    {
+      "engine": "vllm",
+      "tag": "v0.35.0",
+      "endpoint": "http://127.0.0.1:18082",
+      "device": "metal MetalPlatform",
+      "output_tokens": [
+        2,
+        2
+      ],
+      "web_mcp_preview_match": true
+    }
+  ],
+  "cpu_target_and_removal": {
+    "status": "succeeded",
+    "engine": "llama.cpp",
+    "tag": "b13678",
+    "adapter_probe": "passed",
+    "trials": 2,
+    "matched_pairs": 1,
+    "token_counts": [
+      3,
+      3
+    ],
+    "target": "cpu",
+    "gpu_layers": 0,
+    "reviewed_uninstall": "passed",
+    "unaffected_installations": 3
+  },
+  "tested_wheel": {
+    "filename": "lorafactory-0.3.0-py3-none-any.whl",
+    "sha256": "b04c7c29d0c597e2b180dea3c05c4a95b02e4fbd7816175f8cec0ee2fe28d72b"
+  }
+}

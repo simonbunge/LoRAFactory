@@ -642,10 +642,17 @@ def execute(store, action, p, job_id):
             "source_adapter_id": asset["id"],
         }
         try:
+            from .access import actor
+
             review = store.call("trans_kit_preview", inputs)["plan"]
-            result["kit_job_id"] = store.call(
-                "trans_kit_prepare", dict(inputs, expected_digest=review["digest"])
-            )["job"]["id"]
+            if actor().startswith("remote:"):
+                # The centre owns the approval decision. This worker only
+                # resolves the preparation plan until the adapter is released.
+                result["kit_plan_digest"] = review["digest"]
+            else:
+                result["kit_job_id"] = store.call(
+                    "trans_kit_prepare", dict(inputs, expected_digest=review["digest"])
+                )["job"]["id"]
         except (ValueError, KeyError, OSError) as exc:
             result["kit_preparation_error"] = str(exc)
     return result

@@ -110,6 +110,10 @@ class Catalog:
         self.artifact_dir = self.data_dir / "artifacts"
         self.artifact_dir.mkdir(exist_ok=True)
         with self._connect(True) as db:
+            from . import approvals, release_gate
+
+            approvals.ensure(db)
+            release_gate.ensure(db)
             schema = """
                 CREATE TABLE IF NOT EXISTS catalog_assets (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
@@ -222,6 +226,10 @@ class Catalog:
                         created,
                     ),
                 )
+                if preview["kind"] == "adapter":
+                    from .release_gate import stage
+
+                    stage(self.store, db, "adapter", asset_id)
         except BaseException:
             if not linked:
                 shutil.rmtree(destination, ignore_errors=True)
@@ -229,16 +237,25 @@ class Catalog:
         return self.get_asset(asset_id)
 
     def get_asset(self, asset_id: str) -> dict[str, Any]:
+        from .release_gate import hidden
+
         with self._connect() as db:
+            db.execute("BEGIN")
+            if asset_id in hidden(self.store, db, "adapter"):
+                raise ValueError("Adapter is awaiting approval or was rejected")
             row = db.execute(
                 "SELECT * FROM catalog_assets WHERE id=?", (asset_id,)
             ).fetchone()
             if not row:
                 raise ValueError(f"Unknown asset: {asset_id}")
-            replicas = db.execute(
-                "SELECT * FROM catalog_replicas WHERE asset_id=? ORDER BY created_at",
-                (asset_id,),
-            ).fetchall()
+            return self._read_asset(db, row)
+
+    @staticmethod
+    def _read_asset(db, row):
+        replicas = db.execute(
+            "SELECT * FROM catalog_replicas WHERE asset_id=? ORDER BY created_at",
+            (row["id"],),
+        )
         asset = dict(row)
         asset["manifest"] = json.loads(asset["manifest"])
         asset["manifest_digest"] = asset["revision"]
@@ -248,14 +265,18 @@ class Catalog:
         return asset
 
     def list_assets(self) -> list[dict[str, Any]]:
+        from .release_gate import hidden
+
         with self._connect() as db:
-            ids = [
-                row[0]
+            db.execute("BEGIN")
+            private = hidden(self.store, db, "adapter")
+            return [
+                self._read_asset(db, row)
                 for row in db.execute(
-                    "SELECT id FROM catalog_assets ORDER BY created_at DESC"
+                    "SELECT * FROM catalog_assets ORDER BY created_at DESC"
                 )
+                if row["id"] not in private
             ]
-        return [self.get_asset(asset_id) for asset_id in ids]
 
     def verify(self, asset_id: str) -> dict[str, Any]:
         asset = self.get_asset(asset_id)

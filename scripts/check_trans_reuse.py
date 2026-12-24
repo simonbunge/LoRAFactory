@@ -11,6 +11,11 @@ os.environ.update(
     OMP_NUM_THREADS="1",
     OPENBLAS_NUM_THREADS="1",
 )
+if __package__:
+    from ._fixture_approvals import review_store_outputs
+else:
+    from _fixture_approvals import review_store_outputs
+
 from lorafactory.catalog import Catalog
 from lorafactory.ml_cli import fixture
 from lorafactory.runner import control, run_once
@@ -98,9 +103,11 @@ def main(root):
     store.call("trans_launch", {**params, "expected_digest": plan["digest"]})
     job = run_once(store)
     assert job["status"] == "succeeded", job
+    review_store_outputs(store, [job["id"]], "adapter", 1)
     result = job["result"]
     rerun = run_once(store)
     assert rerun["status"] == "succeeded", rerun
+    review_store_outputs(store, [rerun["id"]], "adapter", 1)
     after = [
         x["asset"]["metadata"]["target_base_id"] for x in (result, rerun["result"])
     ]

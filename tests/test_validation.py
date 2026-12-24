@@ -4,6 +4,7 @@ from lorafactory.catalog import Catalog
 from lorafactory.ml_cli import fixture
 from lorafactory.runner import run_once
 from lorafactory.store import Store
+from scripts._fixture_approvals import review_store_outputs
 
 
 def test_validation_selection_and_chain(tmp_path):
@@ -51,8 +52,14 @@ def test_validation_selection_and_chain(tmp_path):
         training["selected_step"]
         == min(training["validation"], key=lambda x: x["validation_loss"])["step"]
     )
+    assert run_once(s) is None
+    child = s.job(job["result"]["kit_job_id"])
+    assert child["parent"] == job["id"] and child["status"] == "blocked"
+    assert "approval" in child["message"]
+    asset = job["result"]["asset"]
+    review_store_outputs(s, [job["id"]], "adapter", 1)
     child = run_once(s)
     assert child["parent"] == job["id"] and child["status"] == "failed"
+    assert "synthetic_count" in child["error"]
     assert s.job(job["id"])["status"] == "succeeded"
-    asset = job["result"]["asset"]
     Catalog(s).resolve_verified(asset["id"], asset["revision"])

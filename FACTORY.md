@@ -4,6 +4,12 @@ The Factory uses catalogue asset IDs. Local source assets must have a verified, 
 
 `data_inspect` accepts `dataset_id` and an optional `mapping` with `prompt`, `completion`, `input` or `messages` field names. Its digest binds the inspection. `data_prepare` accepts the same inputs, `expected_digest`, optional `drop_invalid`, `deduplicate`, `validation_fraction`, `seed`, and `group_field`. Invalid rows require an explicit decision. `mix_create` accepts `items` with `data_id` and positive `weight`, plus `draws` and `seed`. Training and validation hashes must not overlap. `specialist_create` accepts `name`, `objective`, and `mix_id` or `source_adapter_id`.
 
+## Where jobs run and when outputs become available
+
+Choose the machine with **Run on** before previewing the job. A regular user selects an active worker registered to their account. Administrators can also choose the main node. Each new adapter goes to **Approvals** after verification. An administrator must release it before it can be used for transfers, activation probes, benchmarking or publication. Review benchmark trials separately. For training multiple specialists on one base, see [Bulk jobs and dependent benchmarks](DISTRIBUTED.md#bulk-server-campaigns).
+
+For Direct SFT, `prepare_kit=true` requires `authorised_retention=true`. Supply optional discriminator settings in `kit_settings`. The reviewed plan identifies the first prepared data slice of the chosen mix. Its training split needs at least two inputs. The follow-up stays on the same machine and waits for approval of the exact adapter. Rejection cancels the follow-up. If kit preparation fails after release, the adapter remains available.
+
 ## Unsloth training
 
 `factory_preview` defaults to `direct_sft` with `trainer=unsloth`. The application requires the `ml` extra for local tokenisation and independent PEFT verification. To install a trainer, read `runtime_recipes`, then call `runtime_preview` with `id=unsloth-mlx` or `id=unsloth-cuda`. Submit that ID and the returned `digest` to `runtime_install` with administrator scope. Once the job succeeds, use the **installation ID** from its result as `preset.installation_id`. The recipe ID and the job ID identify different records.
@@ -55,7 +61,7 @@ To reproduce a small end-to-end local comparison, run the following from the pro
 uv run --locked --extra ml python scripts/check_three_methods.py .local/three-method-check
 ```
 
-The script explicitly selects the portable CPU reference trainer, generates random tiny GPT-2 fixtures, trains a source adapter and target direct-SFT adapter, projects a Cross-LoRA adapter, prepares a Trans-LoRA kit and trains a target adapter, probes all three, and runs one held-out case for each of four cells over three repetitions. It records the frozen plan and comparison in `evidence.json`. The script selects a deliberately permissive 0.00001 discriminator threshold and allows truncated teacher outputs to exercise this random fixture. This setting does not establish the default task-membership decision rule or meaningful task quality. The fixture is a technical smoke test and its scores are not representative of a real task.
+The script explicitly selects the portable CPU reference trainer, generates random tiny GPT-2 fixtures, trains a source adapter and target direct-SFT adapter, projects a Cross-LoRA adapter, prepares a Trans-LoRA kit and trains a target adapter, probes all three, and runs one held-out case for each of four cells over three repetitions. It checks that the newly produced adapters and measured trials are private, reviews the exact outputs of its own fixture jobs, and records the frozen plan and comparison in `evidence.json`. The script selects a deliberately permissive 0.00001 discriminator threshold and allows truncated teacher outputs to exercise this random fixture. This setting does not establish the default task-membership decision rule or meaningful task quality. The fixture is a technical smoke test and its scores are not representative of a real task.
 
 After the three-method check, run the next command with the same output directory to export and independently validate a kit, remove the original prepared data and dataset replica, check a budget shortfall and same-job resume, and transfer to both tiny targets after removing the source data.
 

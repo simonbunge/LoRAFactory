@@ -98,6 +98,10 @@ def source_context(store, previous, expected_device=None):
 
 
 def run(scratch, expected_device=None):
+    # Keep the installed application on the import path when checking a wheel.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from _fixture_approvals import review_store_outputs
+
     root = Path(scratch).resolve()
     previous = json.loads((root / "unsloth-evidence.json").read_text())
     store = Store(root / "data")
@@ -218,6 +222,7 @@ def run(scratch, expected_device=None):
             training = job["result"]["training"]
             check_training(training, device, installation_id)
             assert training["steps"] == 1 and training["selected_step"] == 1
+            review_store_outputs(store, [job["id"]], "adapter", 1)
             asset = Catalog(store).verify(job["result"]["asset"]["id"])
             assert (
                 asset["kind"] == "adapter" and asset["replica"]["status"] == "verified"

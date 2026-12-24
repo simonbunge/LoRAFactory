@@ -1,0 +1,15 @@
+<div v-if="executorId && executorId !== 'local' && executionHost?.status !== 'online'" class="notice error" role="alert">Worker {{ executorId }} is offline. Displaying the last inventory. Choose an online worker before submitting work.</div>
+<div v-if="awaitingWorker" class="notice" role="status">Waiting for {{ executorId }}. You can follow the request in Jobs.</div>
+<div v-if="remoteReview" class="overlay execution-review" @keydown.esc="decideTransfer(false)">
+  <article class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="transfer-title">
+    <div class="dialog-head"><div><p class="eyebrow">REMOTE EXECUTION</p><h2 id="transfer-title">Send inputs to {{ remoteReview.outbound.worker_id }}</h2></div></div>
+    <p>{{ remoteReview.outbound.operation }} · {{ remoteReview.bytes.toLocaleString() }} bytes of files before reuse</p>
+    <p class="subtitle">This worker can read and retain the following inputs, including training examples and benchmark answers where listed.</p>
+    <div v-for="row in [...remoteReview.outbound.assets, ...remoteReview.outbound.records]" :key="row.id" class="compact-row">
+      <div><strong>{{ row.name || row.kind }}</strong><small>{{ row.kind }} · {{ row.id }} {{ row.rows ? ' · ' + row.rows + ' rows' : '' }}</small></div>
+      <span class="mono" :title="row.digest || row.manifest_digest">{{ short(row.digest || row.manifest_digest) }}</span>
+    </div>
+    <details><summary>Exact inputs and worker snapshot</summary><pre>{{ JSON.stringify(remoteReview.outbound,null,2) }}</pre></details>
+    <div class="engine-actions spaced"><button class="secondary" @click="decideTransfer(false)">Cancel</button><button class="primary" @click="decideTransfer(true)">Approve transfer</button></div>
+  </article>
+</div>

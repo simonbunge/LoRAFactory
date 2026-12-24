@@ -91,6 +91,8 @@ def launch(store, exp, budget):
     from .benchmark import digest
     from .catalog import Catalog
 
+    if exp.get("remote_worker"):
+        raise ValueError("Select the worker used to freeze this experiment")
     plan = exp["plan"]
     if exp["state"] not in ("frozen", "running"):
         raise ValueError("Select a frozen experiment or use retry")
@@ -129,6 +131,7 @@ def launch(store, exp, budget):
                 payload = dict(
                     experiment_id=exp["id"],
                     cell=cell,
+                    engine_id=engines[cell["condition_id"]],
                     repetition=repetition,
                     seed=seed,
                     trial_id=key,
@@ -140,6 +143,7 @@ def launch(store, exp, budget):
                     """INSERT OR IGNORE INTO jobs(id,action,payload,status,created,updated,dependencies,actor,worker) VALUES(?,'benchmark_trial',?,'queued',?,?,'[]',?,'local')""",
                     (uid, encode(payload), now, now, getattr(local, "actor", "owner")),
                 ).rowcount:
+                    store.attribute(db, uid, "local")
                     store.event(db, uid, "Queued trial")
         db.execute(
             "UPDATE records SET data=json_set(data,'$.state','running') WHERE id=?",

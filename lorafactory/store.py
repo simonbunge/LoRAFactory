@@ -18,10 +18,19 @@ MODULES = (
     "factory",
     "trans",
     "runtimes",
+    "engine_installs",
+    "engines",
     "recovery",
     "profiles",
     "data",
     "workers",
+    "users",
+    "accounts",
+    "approvals",
+    "campaigns",
+    "device_auth",
+    "workloads",
+    "distributed",
     "conversion",
     "analysis",
     "experiments",
@@ -60,7 +69,7 @@ def redact(message):
             or k.endswith(("_TOKEN", "_PASSWORD", "_SECRET", "_API_KEY"))
         ) and len(v) > 3:
             s = s.replace(v, "[redacted]")
-    return re.sub(r"(?i)(Bearer\s+|hf_)[\w.-]+", "[redacted]", s)
+    return re.sub(r"(?i)(Bearer\s+|hf_|lfu_)[\w.-]+", "[redacted]", s)
 
 
 def unpack(row):
@@ -108,6 +117,22 @@ class Store:
                 COMMIT;
                 """)
 
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS job_owners(job_id TEXT PRIMARY KEY, user_id TEXT)"
+            )
+            db.execute("CREATE INDEX IF NOT EXISTS jobs_by_actor ON jobs(actor,action)")
+
+            from . import approvals, release_gate
+
+            approvals.ensure(db)
+            release_gate.ensure(db)
+
+    @staticmethod
+    def attribute(db, uid, worker):
+        from .users import owner_db
+
+        db.execute("INSERT INTO job_owners VALUES(?,?)", (uid, owner_db(db, worker)))
+
     @contextlib.contextmanager
     def db(self, write=False):
         db = sqlite3.connect(self.path, timeout=30)
@@ -142,25 +167,55 @@ class Store:
                 "INSERT OR REPLACE INTO records VALUES (?,?,?,?)",
                 (uid, kind, created, encode(record)),
             )
+            if kind == "benchmark_result":
+                from .release_gate import stage
+
+                stage(self, db, "benchmark", uid)
         return record
 
     def get(self, id, kind=None):
         with self.db() as db:
+            db.execute("BEGIN")
             row = db.execute(
                 "SELECT data,kind FROM records WHERE id=?", (id,)
             ).fetchone()
             if not row or (kind and row["kind"] != kind):
                 raise ValueError(f"Missing {kind or 'record'} {id}")
-            return json.loads(row[0])
+            record = json.loads(row[0])
+            if row["kind"] in ("benchmark_result", "benchmark_score_pass"):
+                from .release_gate import hidden
+
+                trial_id = (
+                    id if row["kind"] == "benchmark_result" else record["trial_id"]
+                )
+                if trial_id in hidden(self, db, "benchmark"):
+                    raise ValueError("Benchmark result is unavailable")
+            return record
 
     def list(self, kind=None):
         with self.db() as db:
+            unavailable = set()
+            if kind in (None, "benchmark_result", "benchmark_score_pass"):
+                from .release_gate import hidden
+
+                # Read visibility and records from one SQLite snapshot. A
+                # worker can register a new private result between queries.
+                db.execute("BEGIN")
+                unavailable = hidden(self, db, "benchmark")
             return [
                 json.loads(row[0])
                 for row in db.execute(
-                    "SELECT data FROM records WHERE ? IS NULL OR kind=? ORDER BY created DESC,id",
+                    "SELECT data,kind,id FROM records WHERE ? IS NULL OR kind=? ORDER BY created DESC,id",
                     (kind, kind),
                 )
+                if not unavailable
+                or row["kind"] not in ("benchmark_result", "benchmark_score_pass")
+                or (
+                    row["id"]
+                    if row["kind"] == "benchmark_result"
+                    else json.loads(row[0]).get("trial_id")
+                )
+                not in unavailable
             ]
 
     def delete(self, id):
@@ -174,19 +229,24 @@ class Store:
         )
 
     def events(self, after=0, job_id=None):
+        from .access import actor, private_jobs
+
+        principal = actor() if private_jobs() else None
         with self.db() as db:
             return [
                 dict(r)
                 for r in db.execute(
-                    "SELECT * FROM events WHERE id>? AND (? IS NULL OR job_id=?) ORDER BY id LIMIT 500",
-                    (after, job_id, job_id),
+                    "SELECT * FROM events WHERE id>? AND (? IS NULL OR job_id=?) AND (? IS NULL OR job_id IN (SELECT id FROM jobs WHERE actor=?)) ORDER BY id LIMIT 500",
+                    (after, job_id, job_id, principal, principal),
                 )
             ]
 
     def enqueue(self, action, payload, dependencies=None):
         uid = uuid.uuid4().hex
-        now = time.time()
         with self.db(True) as db:
+            from .access import check_enqueue
+
+            check_enqueue(db, action, payload)
             if (
                 action == "watch_scan"
                 and db.execute(
@@ -200,22 +260,38 @@ class Store:
             for dep in dependencies or []:
                 if not db.execute("SELECT 1 FROM jobs WHERE id=?", (dep,)).fetchone():
                     raise ValueError(f"Unknown dependency {dep}")
-            db.execute(
-                """INSERT INTO jobs(id,action,payload,status,created,updated,dependencies,actor,worker,parent) VALUES(?,?,?,'queued',?,?,?,?,?,?)""",
-                (
-                    uid,
-                    action,
-                    encode(payload),
-                    now,
-                    now,
-                    encode(dependencies or []),
-                    getattr(local, "actor", "owner"),
-                    payload.get("worker_id") or "local",
-                    self.lease[0] if self.lease else None,
-                ),
+            self.insert_job(
+                db,
+                uid,
+                action,
+                payload,
+                getattr(local, "actor", "owner"),
+                self.lease[0] if self.lease else None,
+                dependencies,
             )
-            self.event(db, uid, "Queued")
         return self.job(uid)
+
+    def insert_job(self, db, uid, action, payload, actor, parent, dependencies=None):
+        """Insert a validated assignment within the caller's transaction."""
+        now = time.time()
+        worker = payload.get("worker_id") or "local"
+        db.execute(
+            """INSERT INTO jobs(id,action,payload,status,created,updated,dependencies,actor,worker,parent)
+               VALUES(?,?,?,'queued',?,?,?,?,?,?)""",
+            (
+                uid,
+                action,
+                encode(payload),
+                now,
+                now,
+                encode(dependencies or []),
+                actor,
+                worker,
+                parent,
+            ),
+        )
+        self.attribute(db, uid, worker)
+        self.event(db, uid, "Queued")
 
     def job(self, id):
         with self.db() as db:
@@ -225,10 +301,16 @@ class Store:
             return unpack(row)
 
     def jobs(self):
+        from .access import actor, private_jobs
+
+        principal = actor() if private_jobs() else None
         with self.db() as db:
             return [
                 unpack(r)
-                for r in db.execute("SELECT * FROM jobs ORDER BY created DESC,id")
+                for r in db.execute(
+                    "SELECT * FROM jobs WHERE ? IS NULL OR actor=? ORDER BY created DESC,id",
+                    (principal, principal),
+                )
             ]
 
     def progress(self, job_id, fraction, message):
@@ -243,6 +325,27 @@ class Store:
         return handler(action).handle(self, action, p)
 
     def command(self, action, p, actor="owner", scopes=("*",), key=None):
+        from . import access
+
+        if key and action == "account_issue":
+            raise ValueError(
+                "Do not supply an idempotency key for one-time credentials"
+            )
+        previous = getattr(local, "actor", "owner")
+        restricted = getattr(local, "restricted_mcp", False)
+        local.actor = actor
+        local.restricted_mcp = actor == "mcp" and not set(scopes).intersection(
+            {"admin", "*"}
+        )
+        try:
+            access.authorize(self, action, p, actor, scopes)
+            result = self._command(action, p, actor, scopes, key)
+            return access.filter_result(self, action, result)
+        finally:
+            local.actor = previous
+            local.restricted_mcp = restricted
+
+    def _command(self, action, p, actor, scopes, key):
         scope = actions().get(action)
         if action == "control" and p.get("id"):
             original = self.job(p["id"])["action"]
@@ -275,7 +378,6 @@ class Store:
                                 "Request key already used with different inputs"
                             )
                         return json.loads(row["response"])
-            local.actor = actor
             outcome = "failed"
             try:
                 result = self.call(action, p)
@@ -288,7 +390,6 @@ class Store:
                 outcome = "accepted"
                 return result
             finally:
-                local.actor = "owner"
                 with self.db(True) as db:
                     db.execute(
                         "INSERT INTO audit(actor,action,digest,created,outcome) VALUES(?,?,?,?,?)",
