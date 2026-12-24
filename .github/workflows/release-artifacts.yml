@@ -25,7 +25,7 @@ jobs:
       - name: Build and inspect both wheels
         run: uv run --locked python scripts/build_releases.py --out-dir dist/releases
       - name: Verify separate installs
-        run: uv run --locked python scripts/check_releases.py dist/releases --offline
+        run: uv run --locked python scripts/check_releases.py dist/releases
       - name: Upload server
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

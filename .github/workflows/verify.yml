@@ -70,4 +70,4 @@ jobs:
       - name: Package server and worker wheels
         run: uv run --locked python scripts/build_releases.py --out-dir .local/release-ci
       - name: Install both wheels independently and train with the worker package
-        run: uv run --locked python scripts/check_releases.py .local/release-ci --offline --with-worker-ml
+        run: uv run --locked python scripts/check_releases.py .local/release-ci --with-worker-ml

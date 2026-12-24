@@ -15,7 +15,7 @@ From the source checkout with uv and Python 3.12 available, run the build and is
 
 ```sh
 uv run --locked python scripts/build_releases.py --out-dir dist/releases
-uv run --locked python scripts/check_releases.py dist/releases --offline
+uv run --locked python scripts/check_releases.py dist/releases
 ```
 
 Add `--offline` to the build command when the uv cache already contains the required build backend. `build_releases.py` checks that the source versions match and that both wheel entry points and contents satisfy their package contracts. It writes the wheels into `dist/releases/server` and `dist/releases/worker` and records their SHA-256 checksums in `dist/releases/SHA256SUMS`. The worker wheel is built directly from the Python files in this checkout, so new shared worker modules are included automatically. It omits the server's static files.
@@ -49,7 +49,7 @@ The first command is for a server that will execute ML work locally. The second 
 
 Follow [device authorisation and TLS setup](DISTRIBUTED.md) to enable the worker-only listener, register a machine and link it to a contributor. For local testing start the server with `--user-port 8791 --worker-port 8792` and connect with `lorafactory-worker workstation-a --url http://127.0.0.1:8792 --data-dir ./worker-a --enroll`. Native accelerator drivers and reviewed trainer or inference engine installations are provisioned separately. Installing an ML extra can require substantial disk space and package downloads.
 
-To verify a real training assignment between the installed packages, use `uv run --locked python scripts/check_releases.py dist/releases --offline --with-worker-ml`. The extra packages must already be available in the uv cache for an offline run. The lightweight server imports a generated tiny model and three examples, then sends the reviewed plan to the worker through its dedicated listener. The worker runs the CPU reference trainer. The check requires the returned checkpoint and verifies that the adapter enters Approvals and stays out of the shared Library. Accelerator and Unsloth checks are separate.
+To verify a real training assignment between the installed packages, use `uv run --locked python scripts/check_releases.py dist/releases --with-worker-ml`. The extra packages must already be available in the uv cache for an offline run. The lightweight server imports a generated tiny model and three examples, then sends the reviewed plan to the worker through its dedicated listener. The worker runs the CPU reference trainer. The check requires the returned checkpoint and verifies that the adapter enters Approvals and stays out of the shared Library. Accelerator and Unsloth checks are separate.
 
 The wheel metadata specifies compatible dependency ranges. The checkout's `uv.lock` pins the development and CI dependency graph. Use a deployment-specific lock or constraints file if an installation must reproduce a particular dependency set.
 

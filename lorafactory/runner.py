@@ -203,6 +203,17 @@ def stop_child(child, timeout=10):
         child.wait()
 
 
+def _has_live_process(processes):
+    # is_running() includes zombies until their parent reaps them.
+    for process in processes:
+        try:
+            if process.is_running() and process.status() != psutil.STATUS_ZOMBIE:
+                return True
+        except psutil.NoSuchProcess:
+            continue
+    return False
+
+
 def stop_group(pid, job_id):
     """Stop a job's own process tree, never a reused or unrelated PID."""
     if not pid or not job_id:
@@ -220,13 +231,19 @@ def stop_group(pid, job_id):
         if _WINDOWS:
             stop_process_tree(proc)
         else:
-            descendants = proc.children(recursive=True)
+            members = [proc, *proc.children(recursive=True)]
             if os.getpgid(pid) != pid:
                 return
-            os.killpg(pid, signal.SIGTERM)
-            time.sleep(0.15)
-            if proc.is_running() or any(child.is_running() for child in descendants):
-                os.killpg(pid, signal.SIGKILL)
+            try:
+                os.killpg(pid, signal.SIGTERM)
+                time.sleep(0.15)
+                if _has_live_process(members):
+                    os.killpg(pid, signal.SIGKILL)
+            except PermissionError:
+                # macOS can return EPERM if the group exited between the
+                # liveness check and the signal. Preserve real denials.
+                if _has_live_process(members):
+                    raise
     except (psutil.NoSuchProcess, ProcessLookupError):
         pass
 

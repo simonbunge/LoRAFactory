@@ -57,8 +57,8 @@ uv run --locked --extra ml python -m pytest --with-ml -q --tb=short
 uv run --locked --extra ml python tests/browser_member_check.py
 uv run --locked --extra ml python scripts/check_three_methods.py .local/new-three-methods
 uv run --locked --extra ml python scripts/build_releases.py --out-dir dist/releases
-uv run --locked --extra ml python scripts/check_releases.py dist/releases --offline
-uv run --locked --extra ml python scripts/check_releases.py dist/releases --offline --with-worker-ml
+uv run --locked --extra ml python scripts/check_releases.py dist/releases
+uv run --locked --extra ml python scripts/check_releases.py dist/releases --with-worker-ml
 ```
 
 For a supported accelerator, use the same portable trainer procedure with a new scratch path. Set a specific device when required. The following run used automatic selection on a single eligible device.

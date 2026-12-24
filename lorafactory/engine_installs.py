@@ -12,7 +12,7 @@ import tarfile
 import tempfile
 import uuid
 import zipfile
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import quote
 
 import httpx
@@ -467,7 +467,7 @@ def _safe_zip(path, dest):
         total = 0
         for member in archive.infolist():
             total += member.file_size
-            name = Path(member.filename)
+            name = PurePosixPath(member.filename)
             if (
                 total > MAX_EXPANDED
                 or name.is_absolute()

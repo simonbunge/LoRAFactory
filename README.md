@@ -108,7 +108,7 @@ uv run --locked python -m pytest -q
 uv run --locked --extra ml python -m pytest --with-ml -q
 uv run --locked --extra ml python scripts/check_recovery.py
 uv run --locked python scripts/build_releases.py --out-dir dist/releases
-uv run --locked python scripts/check_releases.py dist/releases --offline
+uv run --locked python scripts/check_releases.py dist/releases
 ```
 
 The [verification workflow](.github/workflows/verify.yml) runs both suites, the browser, HTTP and MCP checks, and wheel packaging on Linux, macOS and Windows. The full suite adds real CPU model tests. Accelerator results require a separate hardware run. [Acceptance](ACCEPTANCE.md) tracks scenario evidence. [Browser checks](evidence/browser-assets.md) cover installed assets offline. [Benchmark checks](evidence/benchmark.md) distinguish deterministic, simulated and model-backed results. See [distributed execution verification](evidence/distributed.md) and [earlier release verification](evidence/release.md) for the tested commands.

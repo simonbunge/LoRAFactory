@@ -106,6 +106,44 @@ def test_unrelated_process_is_never_stopped(command, monkeypatch):
     runner.stop_group(12345, "expected")
 
 
+@pytest.mark.parametrize("survivor", ["zombie", "exits_during_signal", "alive"])
+def test_posix_group_escalation_checks_live_descendants(monkeypatch, survivor):
+    signals = []
+    child = SimpleNamespace(
+        is_running=lambda: True,
+        status=lambda: (
+            psutil.STATUS_ZOMBIE
+            if survivor == "zombie"
+            or (survivor == "exits_during_signal" and len(signals) == 2)
+            else psutil.STATUS_RUNNING
+        ),
+    )
+    root = SimpleNamespace(
+        cmdline=lambda: ["python", "-m", "lorafactory.runner", "state", "job", "1"],
+        is_running=lambda: True,
+        status=lambda: psutil.STATUS_ZOMBIE,
+        children=lambda recursive: [child],
+    )
+
+    def send(pid, sig):
+        signals.append(sig)
+        if sig == 9:
+            raise PermissionError("denied")
+
+    monkeypatch.setattr(runner, "_WINDOWS", False)
+    monkeypatch.setattr(runner, "signal", SimpleNamespace(SIGTERM=15, SIGKILL=9))
+    monkeypatch.setattr(runner.psutil, "Process", lambda _: root)
+    monkeypatch.setattr(runner.os, "getpgid", lambda pid: pid, raising=False)
+    monkeypatch.setattr(runner.os, "killpg", send, raising=False)
+    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
+    if survivor == "alive":
+        with pytest.raises(PermissionError, match="denied"):
+            runner.stop_group(123, "job")
+    else:
+        runner.stop_group(123, "job")
+    assert signals == ([15] if survivor == "zombie" else [15, 9])
+
+
 def test_windows_stops_descendants_before_root_and_kills_survivors(monkeypatch):
     events = []
 
